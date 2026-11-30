@@ -175,9 +175,15 @@ CREATE TABLE auth_mutexes (
     name VARCHAR(40) NOT NULL PRIMARY KEY
 ) ENGINE=InnoDB;
 
-DELIMITER $$
-CREATE TRIGGER revoke_auth_sessions
-BEFORE UPDATE ON usuarios FOR EACH ROW
+CREATE USER 'ensenada'@'localhost' ACCOUNT LOCK;
+GRANT TRIGGER, SELECT ON ensenada_web.usuarios TO 'ensenada'@'localhost';
+GRANT UPDATE(token_version) ON ensenada_web.usuarios TO 'ensenada'@'localhost';
+GRANT SELECT ON ensenada_web.auth_sessions TO 'ensenada'@'localhost';
+SET SESSION sql_mode='STRICT_TRANS_TABLES,ERROR_FOR_DIVISION_BY_ZERO,NO_AUTO_CREATE_USER,NO_ENGINE_SUBSTITUTION';
+SET NAMES utf8mb3 COLLATE utf8mb3_general_ci;
+DELIMITER $
+CREATE DEFINER=`ensenada`@`localhost` TRIGGER `ensenada_web`.`revoke_auth_sessions`
+BEFORE UPDATE ON `ensenada_web`.`usuarios` FOR EACH ROW
 BEGIN
     IF NOT (CAST(OLD.password AS BINARY) <=> CAST(NEW.password AS BINARY))
         OR NOT (CAST(OLD.email AS BINARY) <=> CAST(NEW.email AS BINARY))

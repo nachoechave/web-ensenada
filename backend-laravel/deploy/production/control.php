@@ -5,6 +5,7 @@ use App\Content\SiteContentDocument;
 use App\Support\ProductionDatabaseProfile;
 use App\Support\ProductionPermissions;
 use App\Support\SharedDatabaseLease;
+use App\Support\SharedDatabaseTransfer;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 
@@ -41,6 +42,7 @@ try {
     $app = require $root.'/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
     ProductionPermissions::verify();
+    SharedDatabaseTransfer::requireTriggerProof();
     $db = DB::connection();
     if ($db->table('information_schema.TABLES')->whereRaw('TABLE_SCHEMA=DATABASE()')->count() !== 12
         || $db->table('auth_mutexes')->whereIn('name', ['login', 'news-slug', 'proveedores', 'schema-ready'])->count() !== 4) {

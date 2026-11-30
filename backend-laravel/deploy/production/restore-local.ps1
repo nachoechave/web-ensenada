@@ -26,19 +26,22 @@ $taskTemp=Join-Path ([IO.Path]::GetTempPath()) ('ensenada-restore-'+$taskId)
 New-Item -ItemType Directory $taskTemp | Out-Null
 $taskRootPassword=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
 $taskSchemaPassword=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
+$taskAppPassword=[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32)).ToLowerInvariant()
 $taskInit=Join-Path $taskTemp 'init.sql'
 $taskSql="CREATE USER 'ensenada_web_schema'@'127.0.0.1' IDENTIFIED BY '$taskSchemaPassword';`nCREATE USER 'ensenada_web_schema'@'localhost' IDENTIFIED BY '$taskSchemaPassword';`nGRANT ALL ON ensenada_web.* TO 'ensenada_web_schema'@'127.0.0.1';`nGRANT ALL ON ensenada_web.* TO 'ensenada_web_schema'@'localhost';`n"
+$taskSql+="CREATE USER 'ensenada'@'localhost' ACCOUNT LOCK;`nCREATE USER 'ensenada_web_app'@'127.0.0.1' IDENTIFIED BY '$taskAppPassword';`n"
 [IO.File]::WriteAllText($taskInit,$taskSql)
 try {
     Docker-Local network create --internal $taskNetwork
-    Docker-Local run -d --name $taskContainer --hostname ensenada-shared-restore-disposable --network $taskNetwork --tmpfs /var/lib/mysql --tmpfs /tmp -e "MARIADB_ROOT_PASSWORD=$taskRootPassword" -e MARIADB_DATABASE=ensenada_web --mount "type=bind,source=$taskInit,target=/docker-entrypoint-initdb.d/10-accounts.sql,readonly" mariadb:10.11.19 --skip-log-bin --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_520_ci
+    Docker-Local run -d --name $taskContainer --hostname ensenada-shared-restore-disposable --network $taskNetwork --tmpfs /var/lib/mysql --tmpfs /tmp -e "MARIADB_ROOT_PASSWORD=$taskRootPassword" -e MARIADB_DATABASE=ensenada_web --mount "type=bind,source=$taskInit,target=/docker-entrypoint-initdb.d/10-accounts.sql,readonly" mariadb:10.11.20 --skip-log-bin --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_520_ci
     $ready=$false
     for($i=0;$i-lt 90;$i++){& docker exec $taskContainer healthcheck.sh --connect --innodb_initialized *> $null;if($LASTEXITCODE-eq 0){$ready=$true;break};Start-Sleep -Seconds 1}
     if(!$ready){throw 'MariaDB descartable no inició.'}
-    Docker-Local run --rm --network "container:$taskContainer" --mount "type=bind,source=$taskBackup,target=/backup,readonly" -e "MYSQL_PWD=$taskRootPassword" --entrypoint sh mariadb:10.11.19 -c 'if ! mariadb -h127.0.0.1 -uroot ensenada_web < /backup/database.sql >/dev/null 2>/tmp/restore-error; then echo "BLOQUEADO: importacion SQL local rechazada; no se muestran filas ni hashes." >&2; exit 1; fi'
+    Docker-Local run --rm --network "container:$taskContainer" --mount "type=bind,source=$taskBackup,target=/backup,readonly" -e "MYSQL_PWD=$taskRootPassword" --entrypoint sh mariadb:10.11.20 -c 'if ! mariadb -h127.0.0.1 -uroot ensenada_web < /backup/database.sql >/dev/null 2>/tmp/restore-error; then echo "BLOQUEADO: importacion SQL local rechazada; no se muestran filas ni hashes." >&2; exit 1; fi'
     $taskName=Split-Path -Leaf $taskProof
+    Docker-Local run --rm --network "container:$taskContainer" --mount "type=bind,source=$PSScriptRoot/restore-definer-grants.sql,target=/grants.sql,readonly" -e "MYSQL_PWD=$taskRootPassword" --entrypoint sh mariadb:10.11.20 -c 'mariadb -h127.0.0.1 -uroot ensenada_web < /grants.sql'
     $taskDirectory=Split-Path -Parent $taskProof
-    Docker-Local run --rm --network "container:$taskContainer" --read-only --tmpfs /tmp --tmpfs /restore --mount "type=bind,source=$taskCode,target=/source,readonly" --mount "type=bind,source=$taskVendor,target=/source/vendor,readonly" --mount "type=bind,source=$taskBackup,target=/backup,readonly" --mount "type=bind,source=$taskDirectory,target=/proof" -e ENSENADA_ISOLATED_RESTORE=authorized-disposable -e "RESTORE_SCHEMA_PASSWORD=$taskSchemaPassword" --entrypoint php $PhpImage /source/deploy/production/verify-restore.php /backup "/proof/$taskName"
+    Docker-Local run --rm --network "container:$taskContainer" --read-only --tmpfs /tmp --tmpfs /restore --mount "type=bind,source=$taskCode,target=/source,readonly" --mount "type=bind,source=$taskVendor,target=/source/vendor,readonly" --mount "type=bind,source=$taskBackup,target=/backup,readonly" --mount "type=bind,source=$taskDirectory,target=/proof" -e ENSENADA_ISOLATED_RESTORE=authorized-disposable -e "RESTORE_SCHEMA_PASSWORD=$taskSchemaPassword" -e "RESTORE_APP_PASSWORD=$taskAppPassword" --entrypoint php $PhpImage /source/deploy/production/verify-restore.php /backup "/proof/$taskName"
     Write-Output "Prueba local generada: $taskProof. El hosting permanece sin cambios."
 } finally {
     # Only this newly named container/network and our one temporary init file, never user data.

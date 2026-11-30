@@ -70,11 +70,21 @@ foreach (['install-private', 'prepare-web'] as $op) {
     }
 }
 $zip = new ZipArchive;
+$zip->open('/second-update.zip');
+$zip->extractTo('/tmp/second');
+$zip->close();
+foreach (['install-private', 'prepare-web'] as $op) {
+    passthru('php /tmp/second/update.php '.$op, $status);
+    if ($status !== 0) {
+        exit($status);
+    }
+}
+$zip = new ZipArchive;
 $zip->open('/shared-update.zip');
 $zip->extractTo('/tmp/increment');
 $zip->close();
 $controlKeyBefore = hash_file('sha256', '/home/ensenada/web-db-transfer/control.key');
-foreach (['install-private', 'install-private', 'prepare-web'] as $op) {
+foreach (['install-private', 'install-private'] as $op) {
     passthru('php /tmp/increment/update.php '.$op, $status);
     if ($status !== 0) {
         exit($status);
@@ -90,7 +100,7 @@ if ($exit === 0 || file_get_contents($route) !== $original."\n// deliberately mo
 }
 file_put_contents($route, $original);
 $envSha = hash_file('sha256', $p.'/.env');
-foreach (['rollback-code', 'install-private', 'prepare-web'] as $op) {
+foreach (['rollback-code', 'install-private'] as $op) {
     passthru('php /tmp/increment/update.php '.$op, $status);
     if ($status !== 0) {
         exit($status);

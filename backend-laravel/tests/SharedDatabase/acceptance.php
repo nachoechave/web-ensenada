@@ -25,7 +25,7 @@ $news = json_decode((string) $r->getBody(), true);
 $private = schema()->query("SELECT a.nombre_almacenado FROM archivos_hacienda a JOIN publicaciones_hacienda p ON p.id=a.publicacion_hacienda_id WHERE p.estado='ARCHIVADA' ORDER BY a.id LIMIT 1")->fetchColumn();
 file_put_contents('/home/ensenada/respaldos_privados/staging-basic.txt', 'staging:synthetic-basic-only');
 chmod('/home/ensenada/respaldos_privados/staging-basic.txt', 0600);
-$p = command(['-d', 'curl.cainfo=/tmp/cert.pem', P.'/deploy/production/acceptance.php', '--news='.$news['slug'], '--hacienda='.$entry['id'],
+$p = command(['-d', 'curl.cainfo=/tmp/cert.pem', P.'/deploy/production/acceptance.php', '--schema-config='.C, '--news='.$news['slug'], '--hacienda='.$entry['id'],
     '--image='.$news['imagen'], '--provider='.$provider['url'], '--private-document=/uploads/hacienda/'.$private, '--staging-basic-file=/home/ensenada/respaldos_privados/staging-basic.txt',
     ...(getenv('ENSENADA_TEST_DATABASE_PROFILE') === 'cpanel-dml' ? ['--accept-cpanel-dml-production-risk'] : [])]);
 echo $p->getOutput();

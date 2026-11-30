@@ -69,7 +69,8 @@ final class SharedDatabaseReviewTest extends TestCase
     {
         self::assertSame('CREATE TABLE t (id bigint PRIMARY KEY) ENGINE=InnoDB', SharedDatabaseAudit::normalizeDdl('CREATE TABLE t (id bigint PRIMARY KEY) ENGINE=InnoDB AUTO_INCREMENT=123'));
         self::assertNotSame(SharedDatabaseAudit::normalizeDdl('CREATE TABLE t (id bigint)'), SharedDatabaseAudit::normalizeDdl('CREATE TABLE t (id bigint PRIMARY KEY)'));
-        self::assertSame('CREATE DEFINER=CURRENT_USER TRIGGER x', SharedDatabaseAudit::normalizeDdl('CREATE DEFINER=`schema`@`localhost` TRIGGER x'));
+        $this->expectException(RuntimeException::class);
+        SharedDatabaseAudit::normalizeDdl('CREATE DEFINER=`schema`@`localhost` TRIGGER x');
     }
 
     public function test_independent_keys_accept_existing_keys_without_regenerating_them(): void

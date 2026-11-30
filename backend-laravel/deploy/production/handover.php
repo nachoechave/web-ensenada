@@ -18,7 +18,7 @@ try {
     $allowed = ['schema-config', 'out', 'review', 'proof', 'minutes', 'authorize-staging-pause', 'confirm-exclusive-account-use', 'confirm-no-background-writers',
         'authorize-mysql-password-rotation', 'confirm-account-quota', 'authorize-reviewed-data', 'authorize-restore-proof',
         'authorize-session-revocation', 'authorize-production', 'authorize-production-pause', 'authorize-recovery-with-current-data',
-        'profile', 'risk-review', 'accept-cpanel-dml-production-risk', 'checkpoint', 'previous', 'authorize-offsite-audit-copy', 'offsite-reference'];
+        'profile', 'risk-review', 'accept-cpanel-dml-production-risk', 'checkpoint', 'previous', 'authorize-offsite-audit-copy', 'offsite-reference', 'authorize-trigger-transaction'];
     foreach (array_slice($argv, 2) as $argument) {
         if (! preg_match('/\A--([a-z-]+)(?:=(.+))?\z/D', $argument, $parts) || ! in_array($parts[1], $allowed, true) || isset($options[$parts[1]])) {
             throw new RuntimeException('Argumentos inválidos.');
@@ -44,7 +44,10 @@ try {
             echo "Filas previamente observadas conservadas. Nuevas filas permitidas; verificar origen y custodiar nuevos checkpoints.\n";
             break;
         case 'audit-live':Transfer::audit($options['schema-config'] ?? '', $options['out'] ?? '', true);
-            echo "Auditoría provisional privada creada; no autoriza publicación.\n";
+            echo "Auditoría provisional privada creada; permisos efectivos del DEFINER pendientes de prueba autorizada. No autoriza publicación.\n";
+            break;
+        case 'verify-trigger':Transfer::verifyTrigger($options['schema-config'] ?? '', $options['out'] ?? '', $options);
+            echo "Trigger ejecutado como runtime: privilegios requeridos comprobados y DML revertido íntegramente.\n";
             break;
         case 'pause-stage':Transfer::pauseStage($options);
             echo "Staging aparcado y conservado; producción continúa cerrada.\n";
@@ -83,7 +86,7 @@ try {
             }Transfer::state(['phase' => 'paused']);
             echo "Recuperación cerrada inmediatamente.\n";
             break;
-        default:throw new RuntimeException('Operación: configure-profile, audit-checkpoint, attest-audit-copy, verify-audit, status, audit-live, pause-stage, rotate-production, audit, copy-storage, backup, approve-data, attest-restore, activate, pause-production, recover-stage, close-recovery.');
+        default:throw new RuntimeException('Operación: configure-profile, audit-checkpoint, attest-audit-copy, verify-audit, status, audit-live, verify-trigger, pause-stage, rotate-production, audit, copy-storage, backup, approve-data, attest-restore, activate, pause-production, recover-stage, close-recovery.');
     }
 } catch (Throwable $error) {
     $message = $error instanceof PDOException ? 'Operación MySQL rechazada; revisar credenciales/permisos en privado. No se habilitó ningún backend.' : $error->getMessage();

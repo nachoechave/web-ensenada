@@ -1,6 +1,8 @@
 <?php
 
 use App\Support\ProductionDatabaseProfile;
+use App\Support\SharedDatabaseAudit;
+use App\Support\SharedDatabaseTransfer;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
 
@@ -10,9 +12,19 @@ if (PHP_SAPI !== 'cli') {
 }
 
 $arguments = array_slice($argv, 1);
+$schemaConfig = null;
+foreach ($arguments as $key => $argument) {
+    if (str_starts_with($argument, '--schema-config=')) {
+        if ($schemaConfig !== null) {
+            exit(1);
+        }$schemaConfig = substr($argument, 16);
+        unset($arguments[$key]);
+    }
+}
+$arguments = array_values($arguments);
 if (array_diff($arguments, ['--disposable', '--privilege-profile=cpanel-dml']) !== []
     || count($arguments) !== count(array_unique($arguments))) {
-    fwrite(STDERR, 'Uso: php schema-check.php [--privilege-profile=cpanel-dml]'.PHP_EOL);
+    fwrite(STDERR, 'Uso: php schema-check.php [--privilege-profile=cpanel-dml] [--schema-config=/ruta/privada/schema.cnf]'.PHP_EOL);
     exit(1);
 }
 $cpanelDml = in_array('--privilege-profile=cpanel-dml', $arguments, true);
@@ -95,8 +107,14 @@ try {
         exit(1);
     }
     echo 'OK    motor '.$version.' / '.$expected.PHP_EOL;
+    if ($app->environment('production')) {
+        $schemaPdo = SharedDatabaseTransfer::schemaPdo($schemaConfig ?? '');
+        SharedDatabaseAudit::schema($schemaPdo);
+        SharedDatabaseTransfer::requireTriggerProof($schemaPdo);
+        echo "OK    doce tablas, trigger completo, contexto y prueba autorizada del DEFINER\n";
+    }
 } catch (Throwable) {
-    fwrite(STDERR, 'Falta una conexión MySQL de staging.'.PHP_EOL);
+    fwrite(STDERR, 'Conexión, esquema completo, contexto o comprobación autorizada del trigger pendientes.'.PHP_EOL);
     exit(1);
 }
 foreach ($tables as $table => $columns) {

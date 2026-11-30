@@ -97,7 +97,7 @@ final class SharedDatabaseTransfer
                 self::archiveFile(SharedDatabaseLease::ROOT.'/'.$name, 'prior-'.$name, true);
             }
             $state = self::state(['owner' => 'none', 'phase' => 'parking', 'target' => 'production', 'paused_at' => time(),
-                'epoch' => bin2hex(random_bytes(16)), 'approved' => false, 'restored' => false, 'revoked' => false, 'copied' => false, 'backup' => null, 'expires_at' => 0]);
+                'epoch' => bin2hex(random_bytes(16)), 'approved' => false, 'restored' => false, 'revoked' => false, 'copied' => false, 'backup' => null, 'expires_at' => 0, 'trigger_verified' => null]);
         }
         $bridge = '/home/ensenada/public_html/prueba.ensenada.gov.ar/ensenada-api.php';
         if (! is_file(SharedDatabaseLease::ROOT.'/staging-bridge.before.php')) {
@@ -348,6 +348,43 @@ final class SharedDatabaseTransfer
         return (($s['phase'] === 'paused' && $s['owner'] === 'production') ? SharedDatabaseLease::PROD : SharedDatabaseLease::PARKED).'/storage/app/private';
     }
 
+    public static function verifyTrigger(string $config, string $out, array $options): void
+    {
+        self::flag($options, 'authorize-trigger-transaction');
+        $state = self::state();
+        if ($state['owner'] !== 'production' || ! in_array($state['phase'], ['prepared', 'paused'], true) || is_file(SharedDatabaseLease::PROD.'/.iwinds-production-enabled')) {
+            throw new RuntimeException('Verificar privilegios efectivos solo con staging aparcado y ambos backends cerrados.');
+        }
+        $schema = self::schemaPdo($config);
+        $actor = SharedDatabaseAudit::connect(SharedDatabaseAudit::env(SharedDatabaseLease::PROD));
+        ProductionPermissions::verifyPdo($actor);
+        $before = SharedDatabaseAudit::fullDigest($schema, SharedDatabaseLease::key());
+        $proof = RevocationTriggerProbe::prove($actor, $schema);
+        if (SharedDatabaseAudit::fullDigest($schema, SharedDatabaseLease::key()) !== $before) {
+            throw new RuntimeException('Datos cambiaron durante la prueba; no se autoriza.');
+        }
+        $proof = ['epoch' => $state['epoch'], ...$proof];
+        self::newJson($out, $proof);
+        self::state(['trigger_verified' => ['file' => $out, 'sha256' => hash_file('sha256', $out), 'epoch' => $state['epoch'], 'descriptor_sha256' => $proof['descriptor_sha256']]]);
+    }
+
+    public static function requireTriggerProof(?PDO $schema = null): void
+    {
+        $state = self::state();
+        $proof = $state['trigger_verified'] ?? [];
+        $file = $proof['file'] ?? '';
+        if (($proof['epoch'] ?? '') !== $state['epoch'] || ! is_file($file) || is_link($file) || ! hash_equals($proof['sha256'] ?? '', hash_file('sha256', $file))) {
+            throw new RuntimeException('Prueba autorizada de permisos efectivos del DEFINER pendiente.');
+        }
+        $record = self::readJson($file);
+        if (($record['epoch'] ?? '') !== $state['epoch'] || ($record['descriptor_sha256'] ?? '') !== ($proof['descriptor_sha256'] ?? '') || ($record['version'] ?? 0) !== 1 || ($record['rollback_verified'] ?? false) !== true || ($record['cases'] ?? []) !== ['unchanged', 'password', 'email_case', 'deactivation']) {
+            throw new RuntimeException('Prueba del trigger incompleta.');
+        }
+        if ($schema !== null && ($proof['descriptor_sha256'] ?? '') !== RevocationTrigger::describe($schema)['descriptor_sha256']) {
+            throw new RuntimeException('Trigger o metadatos cambiaron desde su comprobación.');
+        }
+    }
+
     public static function copyStorage(string $source, string $target): array
     {
         $files = SharedDatabaseAudit::files($source);
@@ -473,7 +510,8 @@ final class SharedDatabaseTransfer
         }
         $manifest = ['epoch' => $s['epoch'], 'schema_digest' => $snapshot['schema_digest'], 'data_digest' => $snapshot['data_digest'],
             'full_data_digest' => SharedDatabaseAudit::fullDigest($pdo, SharedDatabaseLease::key()),
-            'files_digest' => $snapshot['files_digest'], 'files' => $snapshot['files'], 'archives' => $hashes, 'backup_id' => bin2hex(random_bytes(16))];
+            'files_digest' => $snapshot['files_digest'], 'files' => $snapshot['files'], 'archives' => $hashes, 'backup_id' => bin2hex(random_bytes(16)),
+            'trigger_descriptor' => RevocationTrigger::describe($pdo)];
         self::newJson($directory.'/backup.json', $manifest);
         self::state(['backup' => $directory.'/backup.json', 'restored' => false]);
     }
@@ -509,6 +547,9 @@ final class SharedDatabaseTransfer
         if (($proof['restored_tables'] ?? 0) !== 12 || ($proof['trigger_tested'] ?? false) !== true || ($proof['files_verified'] ?? false) !== true || ($proof['isolated_target'] ?? false) !== true) {
             throw new RuntimeException('Prueba de restauración incompleta.');
         }
+        if (($proof['trigger_descriptor'] ?? null) !== ($backup['trigger_descriptor'] ?? null) || ($proof['trigger_privileges_tested'] ?? false) !== true || ($proof['trigger_cases'] ?? []) !== ['unchanged', 'password', 'email_case', 'deactivation']) {
+            throw new RuntimeException('Restauración sin DEFINER/contexto y permisos efectivos comprobados.');
+        }
         foreach ($backup['archives'] as $name => $hash) {
             if (hash_file('sha256', dirname($s['backup']).'/'.$name) !== $hash) {
                 throw new RuntimeException('Respaldo modificado.');
@@ -529,6 +570,8 @@ final class SharedDatabaseTransfer
             $env = SharedDatabaseAudit::env(SharedDatabaseLease::PROD);
             ProductionPermissions::verifyPdo(SharedDatabaseAudit::connect($env));
             $schema = self::schemaPdo($config);
+            SharedDatabaseAudit::schema($schema);
+            self::requireTriggerProof($schema);
             AuditCheckpoint::requireAnchor($schema);
             if (SharedDatabaseAudit::schema($schema) !== json_decode(file_get_contents(SharedDatabaseLease::PROD.'/deploy/production/schema-reference.json'), true)) {
                 throw new RuntimeException('Esquema modificado.');
@@ -541,6 +584,7 @@ final class SharedDatabaseTransfer
             throw new RuntimeException('Aprobación, copia o restauración verificadas pendientes.');
         }
         $schema = self::schemaPdo($config);
+        self::requireTriggerProof($schema);
         AuditCheckpoint::requireAnchor($schema);
         $snapshot = SharedDatabaseAudit::snapshot($schema, SharedDatabaseLease::PARKED.'/storage/app/private');
         if ((int) $schema->query('SELECT COUNT(*) FROM portal_site_content WHERE id=1')->fetchColumn() !== 1
@@ -584,7 +628,7 @@ final class SharedDatabaseTransfer
             throw new RuntimeException('No hay propietario recuperable.');
         }
         self::closeProduction();
-        self::state(['phase' => 'paused', 'backup' => null]);
+        self::state(['phase' => 'paused', 'backup' => null, 'trigger_verified' => null]);
     }
 
     public static function recovery(array $options): void
@@ -605,6 +649,7 @@ final class SharedDatabaseTransfer
             $pdo = SharedDatabaseAudit::connect(SharedDatabaseAudit::env(SharedDatabaseLease::PROD));
             ProductionPermissions::verifyPdo($pdo);
             AuditCheckpoint::requireAnchor($pdo);
+            self::requireTriggerProof(self::schemaPdo($options['schema-config'] ?? ''));
             $backup = self::readJson($s['backup'] ?? '');
             if (($backup['epoch'] ?? '') !== $s['epoch'] || ($backup['full_data_digest'] ?? '') !== SharedDatabaseAudit::fullDigest($pdo, SharedDatabaseLease::key())
                 || ($backup['files'] ?? []) !== SharedDatabaseAudit::files(SharedDatabaseLease::PROD.'/storage/app/private')) {

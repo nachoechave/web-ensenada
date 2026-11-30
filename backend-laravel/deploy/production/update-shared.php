@@ -28,9 +28,18 @@ try {
     }
     $envHash = hash_file('sha256', $root.'/.env');
     require_once $root.'/vendor/autoload.php';
-    require_once $bundle.'/private/app/Support/SharedDatabaseLease.php';
+    $third = ($release['baseline_sha256'] ?? '') === 'c7ee7bf235ce366f320e0839bec74830abb9cef43056c015bc800c5652f0f29a';
+    if ($third) {
+        $lease = 'app/Support/SharedDatabaseLease.php';
+        if (is_link($root.'/'.$lease) || ! is_file($root.'/'.$lease) || ! hash_equals($release['baseline'][$lease], hash_file('sha256', $root.'/'.$lease))) {
+            throw new RuntimeException('Transferencia instalada diferente; no se carga código no verificado.');
+        }
+        require_once $root.'/'.$lease;
+    } else {
+        require_once $bundle.'/private/app/Support/SharedDatabaseLease.php';
+    }
     require_once $bundle.'/private/app/Support/SharedDatabaseTransfer.php';
-    if (($release['baseline_sha256'] ?? '') === '7fde8cd1577de52689e26f1227f356aedb6db0ad0e45221ce3dccbfc4f9183da'
+    if (($third || ($release['baseline_sha256'] ?? '') === '7fde8cd1577de52689e26f1227f356aedb6db0ad0e45221ce3dccbfc4f9183da')
         && (! SharedDatabaseLease::managed() || ! is_file(SharedDatabaseLease::ROOT.'/control.key'))) {
         throw new RuntimeException('Primer incremento y clave de transferencia originales requeridos; no se regeneran.');
     }
@@ -98,11 +107,14 @@ try {
         }
         echo "Incremento privado instalado/verificado. .env, claves, datos, vendor y staging conservados.\n";
     } elseif ($operation === 'prepare-web') {
+        if ($third) {
+            throw new RuntimeException('Este incremento no modifica Apache ni archivos web.');
+        }
         $web = '/home/ensenada/public_html/web-produccion';
         if (realpath($web) !== $web) {
             throw new RuntimeException('Carpeta web existente requerida.');
         }
-        foreach (['ensenada-production.php', 'web.htaccess'] as $name) {
+        foreach (array_keys($release['web_baseline']) as $name) {
             $dest = $web.'/'.($name === 'web.htaccess' ? '.htaccess' : $name);
             $new = file_get_contents($bundle.'/apache/'.$name);
             if (is_link($dest)) {
@@ -131,7 +143,7 @@ try {
         if (($state['database_profile'] ?? 'per-table') !== 'per-table') {
             throw new RuntimeException('Volver a per-table con configure-profile antes de revertir código; no se cambian grants ni se habilita API.');
         }
-        foreach (['ensenada-production.php', 'web.htaccess'] as $name) {
+        foreach (array_keys($release['web_baseline']) as $name) {
             $saved = $backup.'/web-'.$name;
             $dest = '/home/ensenada/public_html/web-produccion/'.($name === 'web.htaccess' ? '.htaccess' : $name);
             if (is_file($saved) && (! is_file($dest) || is_link($dest) || hash_file('sha256', $dest) !== hash_file('sha256', $bundle.'/apache/'.$name))) {
@@ -167,7 +179,7 @@ try {
                 }
             }
         }
-        foreach (['ensenada-production.php', 'web.htaccess'] as $name) {
+        foreach (array_keys($release['web_baseline']) as $name) {
             $saved = $backup.'/web-'.$name;
             if (is_file($saved)) {
                 $dest = '/home/ensenada/public_html/web-produccion/'.($name === 'web.htaccess' ? '.htaccess' : $name);

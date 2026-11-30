@@ -4,7 +4,9 @@ declare(strict_types=1);
 use App\Support\IwindsProduction;
 use App\Support\ProductionDatabaseProfile;
 use App\Support\ProductionPermissions;
+use App\Support\SharedDatabaseAudit;
 use App\Support\SharedDatabaseLease;
+use App\Support\SharedDatabaseTransfer;
 use Illuminate\Contracts\Console\Kernel;
 
 if (PHP_SAPI !== 'cli') {
@@ -12,13 +14,16 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 $origin = 'https://www.ensenada.gov.ar';
-$options = getopt('', ['news:', 'hacienda:', 'image:', 'provider:', 'private-document:', 'staging-basic-file:', 'accept-cpanel-dml-production-risk']);
+$options = getopt('', ['news:', 'hacienda:', 'image:', 'provider:', 'private-document:', 'staging-basic-file:', 'accept-cpanel-dml-production-risk', 'schema-config:']);
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 try {
     SharedDatabaseLease::production(true);
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
     $app->make(Kernel::class)->bootstrap();
     ProductionPermissions::verify();
+    $schema = SharedDatabaseTransfer::schemaPdo($options['schema-config'] ?? '');
+    SharedDatabaseAudit::schema($schema);
+    SharedDatabaseTransfer::requireTriggerProof($schema);
     ProductionDatabaseProfile::verifyActivation();
     ProductionDatabaseProfile::requireActivationFlag(isset($options['accept-cpanel-dml-production-risk']) ? ['accept-cpanel-dml-production-risk' => true] : []);
     if (! IwindsProduction::enabled() || ! IwindsProduction::isolationVerified()) {

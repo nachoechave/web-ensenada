@@ -9,6 +9,8 @@ if (PHP_SAPI !== 'cli' || ! is_file('/.dockerenv') || getenv('ENSENADA_ISOLATED_
 umask(0077);
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 
+use App\Support\RevocationTrigger;
+use App\Support\RevocationTriggerProbe;
 use App\Support\SharedDatabaseAudit as Audit;
 use Symfony\Component\Process\Process;
 
@@ -54,6 +56,10 @@ try {
     if ($schema !== $reference) {
         throw new RuntimeException('Esquema restaurado incompatible.');
     }
+    $descriptor = RevocationTrigger::describe($pdo);
+    if (($manifest['trigger_descriptor'] ?? null) !== $descriptor) {
+        throw new RuntimeException('DEFINER o contexto de creación no coinciden con el respaldo.');
+    }
     $key = file_get_contents('/restore/web-db-transfer/control.key');
     $storage = is_dir('/restore/staging-backend') ? '/restore/staging-backend/storage/app/private' : '/restore/backend-laravel-produccion/storage/app/private';
     $files = Audit::files($storage);
@@ -68,28 +74,14 @@ try {
     if ($files !== $manifest['files']) {
         throw new RuntimeException('Archivos restaurados diferentes.');
     }
-    // Exercise the restored trigger with a reversible update. No user is changed permanently.
-    $pdo->beginTransaction();
-    try {
-        $user = $pdo->query('SELECT id,token_version FROM usuarios WHERE activo=1 ORDER BY id LIMIT 1 FOR UPDATE')->fetch(PDO::FETCH_ASSOC);
-        if (! $user) {
-            throw new RuntimeException('Falta usuario para comprobar trigger.');
-        }
-        $token = hash('sha256', random_bytes(32));
-        $pdo->prepare('INSERT INTO auth_sessions(token_hash,usuario_id,token_version,expires_at,created_at) VALUES(?,?,?,?,?)')->execute([$token, $user['id'], $user['token_version'], time() + 3600, time()]);
-        $pdo->prepare('UPDATE usuarios SET activo=0 WHERE id=?')->execute([$user['id']]);
-        $query = $pdo->prepare('SELECT COUNT(*) FROM auth_sessions WHERE token_hash=?');
-        $query->execute([$token]);
-        if ((int) $query->fetchColumn() !== 0) {
-            throw new RuntimeException('Trigger no revoca.');
-        }
-    } finally {
-        $pdo->rollBack();
-    }
+    $actor = new PDO('mysql:host=127.0.0.1;dbname=ensenada_web;charset=utf8mb4', 'ensenada_web_app', getenv('RESTORE_APP_PASSWORD'), [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
+    $actor->exec("SET time_zone='+00:00'");
+    $functional = RevocationTriggerProbe::prove($actor, $pdo);
     if (Audit::fullDigest($pdo, $key) !== $manifest['full_data_digest']) {
         throw new RuntimeException('La comprobación no fue reversible.');
     }
-    $proof = [...$manifest, 'restored_tables' => 12, 'trigger_tested' => true, 'files_verified' => true, 'isolated_target' => true];
+    $proof = [...$manifest, 'restored_tables' => 12, 'trigger_tested' => true, 'files_verified' => true, 'isolated_target' => true,
+        'trigger_privileges_tested' => true, 'trigger_cases' => $functional['cases']];
     unset($proof['files']);
     file_put_contents($output, json_encode($proof, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
     chmod($output, 0600);

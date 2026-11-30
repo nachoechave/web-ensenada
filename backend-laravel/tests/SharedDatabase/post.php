@@ -29,7 +29,7 @@ ok(schema()->query('SELECT id,password FROM usuarios ORDER BY id')->fetchAll(PDO
 command([P.'/artisan', 'config:cache']);
 command([P.'/artisan', 'route:cache']);
 command([P.'/deploy/production/control.php', 'check']);
-command([P.'/deploy/iwinds/schema-check.php', ...(getenv('ENSENADA_TEST_DATABASE_PROFILE') === 'cpanel-dml' ? ['--privilege-profile=cpanel-dml'] : [])]);
+command([P.'/deploy/iwinds/schema-check.php', '--schema-config='.C, ...(getenv('ENSENADA_TEST_DATABASE_PROFILE') === 'cpanel-dml' ? ['--privilege-profile=cpanel-dml'] : [])]);
 command([P.'/deploy/production/cutover.php', 'candidate', '/home/ensenada/public_html/.htaccess', '/tmp/candidate.htaccess']);
 command([P.'/deploy/production/cutover.php', 'apply', '/home/ensenada/public_html/.htaccess', '/tmp/candidate.htaccess', hash_file('sha256', '/home/ensenada/public_html/.htaccess'), '--authorized']);
 ok(http()->get('/api/site-content')->getStatusCode() === 200, 'producción sirve base transferida');

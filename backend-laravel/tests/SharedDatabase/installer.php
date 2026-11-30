@@ -15,7 +15,7 @@ $assert = static function (bool $ok, string $label) use (&$checks): void {
         throw new RuntimeException($label);
     }
 };
-foreach (['/base-release.zip' => 'base', '/prior-update.zip' => 'prior', '/final-release.zip' => 'update'] as $path => $dir) {
+foreach (['/base-release.zip' => 'base', '/prior-update.zip' => 'prior', '/second-update.zip' => 'second', '/final-release.zip' => 'update'] as $path => $dir) {
     $zip = new ZipArchive;
     $assert($zip->open($path) === true, 'ZIP abre');
     $assert($zip->extractTo('/tmp/'.$dir), 'ZIP extrae');
@@ -32,6 +32,9 @@ file_put_contents('/home/ensenada/public_html/web-produccion/.htaccess', "Requir
 foreach (['install-private', 'prepare-web'] as $op) {
     (new Process([PHP_BINARY, '/tmp/prior/update.php', $op]))->mustRun();
 }
+foreach (['install-private', 'prepare-web'] as $op) {
+    (new Process([PHP_BINARY, '/tmp/second/update.php', $op]))->mustRun();
+}
 $controlKeyBefore = hash_file('sha256', '/home/ensenada/web-db-transfer/control.key');
 rename('/home/ensenada/web-db-transfer/control.key', '/home/ensenada/web-db-transfer/control.key.saved');
 $missingKey = new Process([PHP_BINARY, '/tmp/update/update.php', 'install-private']);
@@ -39,12 +42,15 @@ $missingKey->run();
 $assert(! $missingKey->isSuccessful(), 'No admite perder la clave de transferencia');
 $assert(! file_exists('/home/ensenada/web-db-transfer/control.key'), 'No regenera una clave faltante');
 rename('/home/ensenada/web-db-transfer/control.key.saved', '/home/ensenada/web-db-transfer/control.key');
-foreach (['install-private', 'install-private', 'prepare-web', 'rollback-code', 'install-private', 'prepare-web'] as $operation) {
+foreach (['install-private', 'install-private', 'rollback-code', 'install-private'] as $operation) {
     $p = new Process([PHP_BINARY, '/tmp/update/update.php', $operation]);
     $p->run();
     $assert($p->isSuccessful(), $p->getErrorOutput());
     $assert(hash_file('sha256', $root.'/.env') === $before, '.env y claves cambian');
 }
+$web = new Process([PHP_BINARY, '/tmp/update/update.php', 'prepare-web']);
+$web->run();
+$assert(! $web->isSuccessful(), 'Tercer incremento no toca Apache');
 $assert(! is_file($root.'/.iwinds-production-enabled'), 'No habilita API');
 $assert(hash_file('sha256', '/home/ensenada/web-db-transfer/control.key') === $controlKeyBefore, 'Clave de transferencia original conservada');
 $manifest = json_decode(file_get_contents('/tmp/update/MANIFEST.json'), true, flags: JSON_THROW_ON_ERROR);

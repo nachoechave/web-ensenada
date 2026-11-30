@@ -3,7 +3,8 @@
 declare(strict_types=1);
 [$self,$source,$baselineZip,$output] = $argv;
 $baseSha = hash_file('sha256', $baselineZip);
-if (! in_array($baseSha, ['3d9399393618022b89371cf6a98c08476f4406ea1c92bdc7e4915bc29624d68b', '7fde8cd1577de52689e26f1227f356aedb6db0ad0e45221ce3dccbfc4f9183da'], true)) {
+$third = $baseSha === 'c7ee7bf235ce366f320e0839bec74830abb9cef43056c015bc800c5652f0f29a';
+if (! $third && ! in_array($baseSha, ['3d9399393618022b89371cf6a98c08476f4406ea1c92bdc7e4915bc29624d68b', '7fde8cd1577de52689e26f1227f356aedb6db0ad0e45221ce3dccbfc4f9183da'], true)) {
     throw new RuntimeException('Paquete anterior diferente.');
 }
 $base = new ZipArchive;
@@ -18,7 +19,7 @@ foreach ($prior as $name => $hash) {
         $baseline[substr($name, strlen($prefix))] = $hash;
     }
 }
-if ($baseSha === '7fde8cd1577de52689e26f1227f356aedb6db0ad0e45221ce3dccbfc4f9183da') {
+if ($third || $baseSha === '7fde8cd1577de52689e26f1227f356aedb6db0ad0e45221ce3dccbfc4f9183da') {
     $oldUpdate = json_decode($firstUpdate, true, flags: JSON_THROW_ON_ERROR);
     $baseline = $oldUpdate['baseline'];
     foreach ($oldUpdate['changes'] as $name => $item) {
@@ -33,6 +34,11 @@ $names = ['app/Support/IwindsProduction.php', 'app/Support/ProductionPermissions
     'deploy/production/verify-restore.php', 'deploy/production/restore-local.ps1', 'deploy/production/validate-backup-config.php', 'deploy/production/acceptance.php', 'deploy/production/VALIDATION.md',
     'app/Support/ProductionDatabaseProfile.php', 'app/Support/AuditCheckpoint.php', 'deploy/iwinds/schema-check.php',
     'deploy/production/CPANEL-DML-RISK.md', 'deploy/production/cpanel-dml-risk.example.json', 'deploy/production/CPANEL-DML.md'];
+if ($third) {
+    $names = ['app/Support/RevocationTrigger.php', 'app/Support/RevocationTriggerProbe.php', 'app/Support/SharedDatabaseAudit.php', 'app/Support/SharedDatabaseTransfer.php',
+        'deploy/production/control.php', 'deploy/production/handover.php', 'deploy/production/verify-restore.php', 'deploy/production/restore-local.ps1',
+        'deploy/production/restore-definer-grants.sql', 'deploy/production/acceptance.php', 'deploy/production/TRIGGER-COMPAT.md', 'deploy/iwinds/schema-check.php'];
+}
 $files = [];
 $changes = [];
 foreach ($names as $name) {
@@ -44,11 +50,13 @@ foreach ($names as $name) {
     $files['private/'.$name] = $path;
 }
 $update = ['id' => hash('sha256', json_encode($changes, JSON_THROW_ON_ERROR)), 'baseline_sha256' => hash_file('sha256', $baselineZip), 'baseline' => $baseline, 'changes' => $changes,
-    'web_baseline' => ['ensenada-production.php' => $prior['apache/ensenada-production.php'], 'web.htaccess' => $prior['apache/web.htaccess']]];
+    'web_baseline' => $third ? [] : ['ensenada-production.php' => $prior['apache/ensenada-production.php'], 'web.htaccess' => $prior['apache/web.htaccess']]];
 $files['update.php'] = $source.'/deploy/production/update-shared.php';
-$files['README.md'] = $source.'/deploy/production/CPANEL-DML.md';
-$files['apache/ensenada-production.php'] = $source.'/deploy/production/ensenada-production.php';
-$files['apache/web.htaccess'] = $source.'/deploy/production/web.htaccess';
+$files['README.md'] = $source.'/deploy/production/'.($third ? 'TRIGGER-COMPAT.md' : 'CPANEL-DML.md');
+if (! $third) {
+    $files['apache/ensenada-production.php'] = $source.'/deploy/production/ensenada-production.php';
+    $files['apache/web.htaccess'] = $source.'/deploy/production/web.htaccess';
+}
 ksort($files);
 $manifest = [];
 $zip = new ZipArchive;

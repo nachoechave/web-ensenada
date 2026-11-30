@@ -93,8 +93,8 @@ final class SharedDatabaseAudit
         if ($triggers !== ['revoke_auth_sessions']) {
             throw new RuntimeException('Trigger ausente, no visible o inesperado.');
         }
-        $trigger = $pdo->query('SHOW CREATE TRIGGER revoke_auth_sessions')->fetch(PDO::FETCH_ASSOC);
-        $objects['trigger:revoke_auth_sessions'] = self::normalizeDdl($trigger['SQL Original Statement']);
+        $trigger = RevocationTrigger::describe($pdo);
+        $objects['trigger:revoke_auth_sessions'] = $trigger['canonical'];
         foreach (['ROUTINES' => 'ROUTINE_SCHEMA', 'EVENTS' => 'EVENT_SCHEMA'] as $object => $column) {
             if ((int) $pdo->query('SELECT COUNT(*) FROM information_schema.'.$object.' WHERE '.$column.'=DATABASE()')->fetchColumn() !== 0) {
                 throw new RuntimeException('Rutinas/eventos no contemplados.');
@@ -107,11 +107,19 @@ final class SharedDatabaseAudit
             }
         }
 
+        $reference = json_decode(file_get_contents(dirname(__DIR__, 2).'/deploy/production/schema-reference.json'), true, flags: JSON_THROW_ON_ERROR);
+        if ($objects !== $reference) {
+            throw new RuntimeException('El esquema difiere de Flyway/MariaDB verificado. No se altera automáticamente.');
+        }
+
         return $objects;
     }
 
     public static function normalizeDdl(string $sql): string
     {
+        if (preg_match('/\ACREATE\s+(?:DEFINER\s*=|TRIGGER\b)/i', ltrim($sql))) {
+            return RevocationTrigger::canonicalSql($sql);
+        }
         $sql = preg_replace('/ AUTO_INCREMENT=[0-9]+/', '', $sql);
         $sql = preg_replace('/DEFINER=`[^`]+`@`[^`]+`/', 'DEFINER=CURRENT_USER', $sql);
 
@@ -270,7 +278,8 @@ final class SharedDatabaseAudit
         $data = self::data($pdo, $files);
 
         return ['schema_digest' => hash('sha256', json_encode($schema, JSON_THROW_ON_ERROR)), ...$data, 'files' => $files,
-            'files_digest' => hash('sha256', json_encode($files, JSON_THROW_ON_ERROR))];
+            'files_digest' => hash('sha256', json_encode($files, JSON_THROW_ON_ERROR)),
+            'trigger' => [...RevocationTrigger::describe($pdo)['metadata'], 'effective_privileges' => 'UNVERIFIED: authorized transactional check required']];
     }
 
     public static function approve(array $snapshot, array $review): void

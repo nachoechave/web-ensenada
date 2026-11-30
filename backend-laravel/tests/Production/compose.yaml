@@ -1,7 +1,7 @@
 name: ensenada-production-cutover-tests
 services:
   mysql-auth:
-    image: mariadb:10.11.19
+    image: mariadb:10.11.20
     environment:
       MARIADB_ROOT_PASSWORD: synthetic-disposable-root
       MARIADB_DATABASE: ensenada_web
@@ -30,6 +30,7 @@ services:
       - ../../output/angular-production/browser:/angular:ro
       - ../../../../../output/iwinds-production-cutover-20261127/web-ensenada-iwinds-production.zip:/base-release.zip:ro
       - ../../../../../output/iwinds-shared-database-20261127/web-ensenada-iwinds-shared-database.zip:/prior-update.zip:ro
+      - ../../../../../output/iwinds-cpanel-dml-20261127/web-ensenada-iwinds-cpanel-dml.zip:/second-update.zip:ro
       - ../../output/shared-update/web-ensenada-iwinds-shared-database.zip:/shared-update.zip:ro
       - mysql-socket:/run/mysqld
     tmpfs: [/home/ensenada, /tmp]

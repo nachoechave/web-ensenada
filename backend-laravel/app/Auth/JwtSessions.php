@@ -3,6 +3,7 @@
 namespace App\Auth;
 
 use App\Models\Usuario;
+use App\Support\ProductionTransport;
 use Firebase\JWT\JWT;
 use Firebase\JWT\Key;
 use Illuminate\Http\Request;
@@ -12,6 +13,8 @@ use Symfony\Component\HttpFoundation\Cookie;
 final class JwtSessions
 {
     public const COOKIE = 'WEB_ENSENADA_SESSION';
+
+    public const API_COOKIE = '__Host-WEB_ENSENADA_SESSION';
 
     public function issue(Usuario $usuario): string
     {
@@ -45,7 +48,7 @@ final class JwtSessions
             return app()->environment(['staging', 'production']) ? null : $request->bearerToken();
         }
 
-        $cookie = $request->cookie(self::COOKIE);
+        $cookie = $request->cookie(ProductionTransport::configured() ? self::API_COOKIE : self::COOKIE);
 
         return is_string($cookie) ? $cookie : null;
     }
@@ -109,9 +112,11 @@ final class JwtSessions
 
     public function cookie(string $token = ''): Cookie
     {
-        return Cookie::create(self::COOKIE)
+        $api = ProductionTransport::configured();
+
+        return Cookie::create($api ? self::API_COOKIE : self::COOKIE)
             ->withValue($token)
-            ->withPath('/api')
+            ->withPath($api ? '/' : '/api')
             ->withSecure(true)
             ->withHttpOnly(true)
             ->withSameSite(Cookie::SAMESITE_STRICT)

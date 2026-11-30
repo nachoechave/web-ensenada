@@ -43,7 +43,7 @@
       @for (noticia of filtradas; track noticia.id ?? $index) {
         <tr>
           <td>
-            <img [src]="noticia.imagen" alt="" width="80" height="55" style="object-fit: cover" />
+            <img [src]="(noticia.imagen) | mediaUrl" [attr.crossorigin]="((noticia.imagen) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" alt="" width="80" height="55" style="object-fit: cover" />
           </td>
           <td>
             <strong>{{ noticia.titulo }}</strong>

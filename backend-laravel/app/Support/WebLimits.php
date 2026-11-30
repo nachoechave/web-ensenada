@@ -13,6 +13,21 @@ final class WebLimits
 
     public const RECORD = self::ROOT.'/deploy-state/web-check.json';
 
+    public static function web(): string
+    {
+        return ProductionTransport::api() ? ProductionTransport::WEB : self::WEB;
+    }
+
+    public static function host(): string
+    {
+        return ProductionTransport::api() ? 'api.ensenada.gov.ar' : 'www.ensenada.gov.ar';
+    }
+
+    public static function prefix(): string
+    {
+        return ProductionTransport::api() ? '/' : '/web-produccion/';
+    }
+
     public static function record(): array
     {
         if (is_link(self::RECORD) || ! is_file(self::RECORD) || (fileperms(self::RECORD) & 0777) !== 0600) {
@@ -30,8 +45,8 @@ final class WebLimits
     public static function allowed(array $server, array $record, int $now): bool
     {
         if (($record['expires_at'] ?? 0) <= $now || ($record['expires_at'] ?? 0) > $now + 300 || ($server['HTTPS'] ?? '') !== 'on'
-            || ($server['HTTP_HOST'] ?? '') !== 'www.ensenada.gov.ar' || ($server['REQUEST_METHOD'] ?? '') !== 'GET'
-            || ($server['REQUEST_URI'] ?? '') !== '/web-produccion/'.($record['name'] ?? '') || ($server['REMOTE_ADDR'] ?? '') !== ($record['ip'] ?? null)
+            || ($server['HTTP_HOST'] ?? '') !== self::host() || ($server['REQUEST_METHOD'] ?? '') !== 'GET'
+            || ($server['REQUEST_URI'] ?? '') !== self::prefix().($record['name'] ?? '') || ($server['REMOTE_ADDR'] ?? '') !== ($record['ip'] ?? null)
             || ($server['REMOTE_USER'] ?? '') === '' || strcasecmp($server['AUTH_TYPE'] ?? '', 'Basic') !== 0 || ! in_array($server['CONTENT_LENGTH'] ?? '', ['', '0'], true)) {
             return false;
         }

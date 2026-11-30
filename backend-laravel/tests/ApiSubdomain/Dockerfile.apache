@@ -1,0 +1,4 @@
+FROM ensenada-api-fpm:local AS fpm
+FROM ensenada-production-apache:local
+# Match the hosting's confirmed GD WebP capability for legacy Apache regressions too.
+COPY --from=fpm /usr/local/lib/php/extensions/no-debug-non-zts-20230831/gd.so /usr/local/lib/php/extensions/no-debug-non-zts-20230831/gd.so

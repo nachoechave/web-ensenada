@@ -27,7 +27,7 @@ final class IwindsProduction
         clearstatcache(true, $path);
 
         return ! is_link($path) && is_file($path) && (fileperms($path) & 0777) === 0600
-            && hash_equals('production-v1 '.self::fingerprint()."\n", (string) file_get_contents($path));
+            && hash_equals(ProductionTransport::marker(self::fingerprint()), (string) file_get_contents($path));
     }
 
     public static function verify(Application $app): void
@@ -37,7 +37,8 @@ final class IwindsProduction
         $raw = str_starts_with($key, 'base64:') ? base64_decode(substr($key, 7), true) : false;
         $jwt = (string) config('auth_migration.jwt_secret');
         if ($app->basePath() !== self::ROOT || realpath(self::ROOT) !== self::ROOT
-            || config('app.url') !== self::ORIGIN || config('app.debug') !== false
+            || config('app.url') !== (ProductionTransport::api() ? ProductionTransport::API : self::ORIGIN) || config('app.debug') !== false
+            || ProductionTransport::api() !== ProductionTransport::configured()
             || config('auth_migration.local_only') || config('auth_migration.disposable_mysql')
             || ! is_string($raw) || strlen($raw) !== 32 || strlen($jwt) < 64
             || in_array($jwt, [$key, $raw, substr($key, 7)], true)
@@ -89,6 +90,11 @@ final class IwindsProduction
     }
 
     public static function allows(array $server): bool
+    {
+        return ProductionTransport::api() ? ProductionTransport::allows($server) : self::allowsLegacy($server);
+    }
+
+    public static function allowsLegacy(array $server): bool
     {
         $method = $server['REQUEST_METHOD'] ?? '';
         $target = $server['REQUEST_URI'] ?? '';

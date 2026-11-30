@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../core/media-url.pipe';
 import { Component, inject, signal } from '@angular/core';
 
 import { Footer } from '../../components/footer/footer';
@@ -8,7 +9,7 @@ import { ProveedoresService } from '../../services/proveedores.service';
 
 @Component({
   selector: 'app-registro-proveedores',
-  imports: [Navbar, Footer, PortalIcon],
+  imports: [MediaUrl, Navbar, Footer, PortalIcon],
   templateUrl: './registro-proveedores.html',
   styleUrl: './registro-proveedores.css',
 })

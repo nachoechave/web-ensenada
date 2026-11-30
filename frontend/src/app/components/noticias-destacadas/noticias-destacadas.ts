@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../core/media-url.pipe';
 import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
@@ -9,7 +10,7 @@ import { PortalContentService } from '../../services/portal-content.service';
 
 @Component({
   selector: 'app-noticias-destacadas',
-  imports: [RouterLink],
+  imports: [MediaUrl, RouterLink],
   templateUrl: './noticias-destacadas.html',
   styleUrl: './noticias-destacadas.css',
 })

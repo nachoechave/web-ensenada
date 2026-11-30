@@ -1,5 +1,5 @@
 <a class="noticia content-card" [routerLink]="['/noticias', noticia.slug]" [attr.aria-label]="'Leer noticia: ' + noticia.titulo">
-  <div class="noticia-imagen"><img [src]="noticia.imagen" [alt]="noticia.titulo" loading="lazy" /></div>
+  <div class="noticia-imagen"><img [src]="(noticia.imagen) | mediaUrl" [alt]="noticia.titulo" loading="lazy" /></div>
   <div class="noticia-contenido">
     <span class="categoria">{{ noticia.categoria }}</span>
     <p class="fechaPublicacion">{{ noticia.fechaPublicacion | date:'dd/MM/yyyy' }}</p>

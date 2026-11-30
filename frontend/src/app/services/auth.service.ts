@@ -1,7 +1,8 @@
 import { environment } from '../../environments/environment';
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
-import { Observable, tap } from 'rxjs';
+import { Observable, tap, finalize } from 'rxjs';
+import { ApiCsrf } from '../core/api-csrf.interceptor';
 
 import {
   ActualizarPerfilRequest,
@@ -17,6 +18,7 @@ import {
 })
 export class AuthService {
   private readonly http = inject(HttpClient);
+  private readonly csrf = inject(ApiCsrf);
 
   private readonly apiUrl = environment.apiUrl + '/auth';
   private readonly userKey = 'admin-user';
@@ -25,7 +27,7 @@ export class AuthService {
   login(credenciales: LoginRequest): Observable<LoginResponse> {
     return this.http
       .post<LoginResponse>(`${this.apiUrl}/login`, credenciales, { withCredentials: true })
-      .pipe(tap((response) => this.guardarSesion(response)));
+      .pipe(tap((response) => { this.csrf.clear(); this.guardarSesion(response); }));
   }
 
   obtenerPerfil(): Observable<UsuarioActual> {
@@ -41,7 +43,7 @@ export class AuthService {
   }
 
   cambiarPassword(passwords: CambiarPasswordRequest): Observable<void> {
-    return this.http.put<void>(`${this.apiUrl}/me/password`, passwords, { withCredentials: true });
+    return this.http.put<void>(`${this.apiUrl}/me/password`, passwords, { withCredentials: true }).pipe(tap(() => this.csrf.clear()));
   }
 
   obtenerUsuarioActual(): UsuarioActual | null {
@@ -87,13 +89,14 @@ export class AuthService {
   }
 
   logout(): void {
-    this.http.post<void>(`${this.apiUrl}/logout`, null, { withCredentials: true }).subscribe({
+    this.http.post<void>(`${this.apiUrl}/logout`, null, { withCredentials: true }).pipe(finalize(() => this.csrf.clear())).subscribe({
       error: () => undefined,
     });
     this.limpiarSesionLocal();
   }
 
   private guardarSesion(response: LoginResponse): void {
+    this.csrf.clear();
     // El JWT viaja en cookie HttpOnly. Se elimina cualquier token heredado del navegador.
     localStorage.removeItem(this.legacyTokenKey);
     sessionStorage.removeItem(this.legacyTokenKey);

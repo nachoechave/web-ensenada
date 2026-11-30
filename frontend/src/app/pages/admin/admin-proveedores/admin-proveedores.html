@@ -63,7 +63,7 @@
         <div class="document-actions">
           <button type="button" (click)="mover(i, -1)" [disabled]="i === 0">↑</button>
           <button type="button" (click)="mover(i, 1)" [disabled]="i === documentos().length - 1">↓</button>
-          <a [href]="documento.url" target="_blank" rel="noopener noreferrer">Ver archivo</a>
+          <a [href]="(documento.url) | mediaUrl" target="_blank" rel="noopener noreferrer">Ver archivo</a>
           <button type="button" class="save" (click)="guardar(documento)" [disabled]="guardando()">Guardar</button>
           <button type="button" class="danger" (click)="eliminar(documento)">Eliminar</button>
         </div>

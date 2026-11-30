@@ -8,10 +8,11 @@ import { NoticiasDestacadas } from '../../components/noticias-destacadas/noticia
 import { PortalIcon } from '../../components/portal-icon/portal-icon';
 import { cloneDefaultPortalContent } from '../../config/site-content';
 import { PortalContentService } from '../../services/portal-content.service';
+import { mediaUrl, MediaUrl } from '../../core/media-url.pipe';
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, Navbar, NoticiasDestacadas, Footer, PortalIcon],
+  imports: [MediaUrl, RouterLink, Navbar, NoticiasDestacadas, Footer, PortalIcon],
   templateUrl: './home.html',
   styleUrls: ['./home.css', './home-telefonos.css', './home-hero-overrides.css', './home-intendencia-overrides.css', './home-hibrido.css'],
 })
@@ -97,7 +98,7 @@ export class Home {
     if (typeof Image === 'undefined') return;
     for (const url of this.contenido().hero.imagenes) {
       const image = new Image();
-      image.src = url;
+      image.src = mediaUrl(url);
     }
   }
 }

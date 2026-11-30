@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\CsrfController;
 use App\Http\Controllers\HaciendaController;
 use App\Http\Controllers\HaciendaDownloadsController;
 use App\Http\Controllers\NewsImageController;
@@ -13,6 +14,8 @@ use App\Http\Controllers\UsuariosAdminController;
 use App\Http\Middleware\JsonAuthPayload;
 use App\Http\Middleware\LoginRateLimit;
 use Illuminate\Support\Facades\Route;
+
+Route::get('auth/csrf', CsrfController::class);
 
 Route::post('admin/archivos/noticias', [NewsImageController::class, 'store'])->middleware(['auth.session', 'role:PRENSA,SUPER_ADMIN']);
 Route::post('admin/archivos/sitio', [SiteImageController::class, 'store'])->middleware(['auth.session', 'role:SUPER_ADMIN']);

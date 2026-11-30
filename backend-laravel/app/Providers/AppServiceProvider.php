@@ -15,6 +15,8 @@ class AppServiceProvider extends ServiceProvider
         if ($this->app->environment('staging')) {
             IwindsStaging::verify($this->app);
         } elseif ($this->app->environment('production')) {
+            // The verified production bridge emits CORS before bootstrap, including errors.
+            // A second emitter here would duplicate Access-Control-Allow-Origin in PHP-FPM.
             config(['cors.paths' => []]);
             IwindsProduction::verify($this->app);
         } else {

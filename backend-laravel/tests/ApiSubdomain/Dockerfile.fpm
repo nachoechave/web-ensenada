@@ -1,0 +1,8 @@
+FROM php:8.3.36-fpm-bookworm
+RUN apt-get update && apt-get install -y --no-install-recommends libonig-dev libzip-dev libpng-dev libjpeg62-turbo-dev libwebp-dev libsqlite3-dev imagemagick \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install -j2 pdo_mysql pdo_sqlite mbstring gd zip \
+    && rm -rf /var/lib/apt/lists/*
+COPY docker/site-image-policy.xml /etc/ImageMagick-6/policy.xml
+RUN printf 'pdo_mysql.default_socket=/run/mysqld/mysqld.sock\n' > /usr/local/etc/php/conf.d/test-socket.ini
+RUN printf '[www]\nlisten=127.0.0.1:9000\npm=ondemand\npm.max_children=2\nphp_admin_value[memory_limit]=256M\nphp_admin_value[upload_max_filesize]=32M\nphp_admin_value[post_max_size]=40M\nphp_admin_value[max_execution_time]=120\nphp_admin_flag[display_errors]=off\nphp_admin_flag[log_errors]=on\nphp_admin_value[error_log]=/tmp/api-fpm.log\n' > /usr/local/etc/php-fpm.d/zz-ensenada.conf

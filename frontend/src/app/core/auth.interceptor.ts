@@ -4,6 +4,7 @@ import { Router } from '@angular/router';
 import { catchError, throwError } from 'rxjs';
 
 import { environment } from '../../environments/environment';
+import { ApiCsrf } from './api-csrf.interceptor';
 
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   if (!esApiPropia(req.url)) {
@@ -11,12 +12,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
   }
 
   const router = inject(Router);
+  const csrf = inject(ApiCsrf);
 
   // La autenticación principal usa una cookie HttpOnly emitida por el backend.
   // withCredentials también permite desarrollo/producción con API en origen permitido.
   return next(req.clone({ withCredentials: true })).pipe(
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse && error.status === 401 && !esLogin(req.url)) {
+        csrf.clear();
         limpiarSesionLocal();
         void router.navigate(['/admin/login']);
       }

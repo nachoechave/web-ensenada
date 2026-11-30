@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../../core/media-url.pipe';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ type NoticiaForm = Omit<Noticia, 'id' | 'slug'>;
 
 @Component({
   selector: 'app-admin-noticia-form',
-  imports: [FormsModule, RouterLink],
+  imports: [MediaUrl, FormsModule, RouterLink],
   templateUrl: './admin-noticia-form.html',
   styleUrl: './admin-noticia-form.css',
 })

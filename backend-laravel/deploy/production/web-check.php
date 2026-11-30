@@ -24,8 +24,11 @@ try {
     if (realpath($directory) !== $directory || (fileperms($directory) & 0077) !== 0) {
         throw new RuntimeException('Estado privado no canónico.');
     }
-    $access = WebLimits::WEB.'/.htaccess';
-    if (is_link($access) || ! is_file($access) || realpath(WebLimits::WEB) !== WebLimits::WEB) {
+    $web = WebLimits::web();
+    $host = WebLimits::host();
+    $urlPrefix = WebLimits::prefix();
+    $access = $web.'/.htaccess';
+    if (is_link($access) || ! is_file($access) || realpath($web) !== $web) {
         throw new RuntimeException('Protección web existente requerida.');
     }
     if ($op === 'prepare') {
@@ -48,17 +51,17 @@ try {
             throw new RuntimeException('Respaldo nuevo requerido.');
         }
         Lease::atomic($folder.'/htaccess-before', $original);
-        $prefix = "RewriteEngine On\nRewriteCond %{REQUEST_URI} =/web-produccion/$name\nRewriteRule ^".preg_quote($name, '~')."$ - [END]\n";
-        $suffix = "\n<Files \"$name\">\nAuthMerging Off\nAuthType Basic\nAuthName \"Ensenada temporary web check\"\nAuthUserFile \"$basic\"\n<RequireAll>\nRequire expr \"%{HTTP_HOST} == 'www.ensenada.gov.ar' && %{HTTPS} == 'on'\"\nRequire ip $ip\nRequire valid-user\n</RequireAll>\n</Files>\n";
+        $prefix = "RewriteEngine On\nRewriteCond %{REQUEST_URI} =$urlPrefix$name\nRewriteRule ^".preg_quote($name, '~')."$ - [END]\n";
+        $suffix = "\n<Files \"$name\">\nAuthMerging Off\nAuthType Basic\nAuthName \"Ensenada temporary web check\"\nAuthUserFile \"$basic\"\n<RequireAll>\nRequire expr \"%{HTTP_HOST} == '$host' && %{HTTPS} == 'on'\"\nRequire ip $ip\nRequire valid-user\n</RequireAll>\n</Files>\n";
         $modified = $prefix.$original.$suffix;
         $template = file_get_contents(__DIR__.'/web-limits-template.php');
         $data = ['name' => $name, 'ip' => $ip, 'expires_at' => time() + 300, 'folder' => $folder, 'before_sha256' => hash('sha256', $original), 'after_sha256' => hash('sha256', $modified), 'template_sha256' => hash('sha256', $template), 'mode' => $mode];
         Lease::atomic(WebLimits::RECORD, json_encode(['data' => $data, 'mac' => hash_hmac('sha256', json_encode($data, JSON_THROW_ON_ERROR), Lease::key())], JSON_THROW_ON_ERROR));
-        Lease::atomic(WebLimits::WEB.'/'.$name, $template);
-        chmod(WebLimits::WEB.'/'.$name, 0644);
+        Lease::atomic($web.'/'.$name, $template);
+        chmod($web.'/'.$name, 0644);
         Lease::atomic($access, $modified);
         chmod($access, $mode);
-        echo 'URL temporal: https://www.ensenada.gov.ar/web-produccion/'.$name."\nVence en cinco minutos. Usa Basic existente y solo la IP autorizada. Ejecutar close al terminar.\n";
+        echo 'URL temporal: https://'.$host.$urlPrefix.$name."\nVence en cinco minutos. Usa Basic existente y solo la IP autorizada. Ejecutar close al terminar.\n";
     } elseif ($op === 'close' && count($argv) === 2) {
         if (! file_exists(WebLimits::RECORD)) {
             echo "Diagnóstico ya cerrado.\n";
@@ -66,7 +69,7 @@ try {
         }
         $record = WebLimits::record();
         $folder = $record['folder'];
-        $file = WebLimits::WEB.'/'.$record['name'];
+        $file = $web.'/'.$record['name'];
         if (realpath($folder) !== $folder || ! str_starts_with($folder, $directory.'/iwinds-web-limits-') || hash_file('sha256', $access) !== $record['after_sha256'] || is_link($file) || ! is_file($file) || hash_file('sha256', $file) !== $record['template_sha256'] || is_link($folder.'/htaccess-before') || hash_file('sha256', $folder.'/htaccess-before') !== $record['before_sha256']) {
             throw new RuntimeException('Archivos cambiaron; no se sobrescriben protecciones concurrentes. Revisión manual requerida. El diagnóstico expira solo.');
         }

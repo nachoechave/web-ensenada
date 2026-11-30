@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../../core/media-url.pipe';
 import { HttpErrorResponse } from '@angular/common/http';
 import { ChangeDetectorRef, Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -9,7 +10,7 @@ import { PortalContentService } from '../../../services/portal-content.service';
 
 @Component({
   selector: 'app-admin-sitio',
-  imports: [FormsModule, PortalIcon],
+  imports: [MediaUrl, FormsModule, PortalIcon],
   templateUrl: './admin-sitio.html',
   styleUrl: './admin-sitio.css',
 })

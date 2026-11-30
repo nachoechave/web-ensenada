@@ -1,0 +1,20 @@
+# Synthetic handler; logging lines reproduce the configuration reported from iWinds.
+<IfModule mime_module>
+  AddHandler application/x-httpd-ea-php83 .php
+</IfModule>
+<IfModule php8_module>
+   php_flag display_errors Off
+   php_value memory_limit 256M
+   php_value upload_max_filesize 32M
+   php_value post_max_size 40M
+   php_value error_log "/home/ensenada/logs/php.error.log"
+   php_flag log_errors On
+</IfModule>
+<IfModule lsapi_module>
+   php_flag display_errors Off
+   php_value memory_limit 256M
+   php_value upload_max_filesize 32M
+   php_value post_max_size 40M
+   php_value error_log "/home/ensenada/logs/php.error.log"
+   php_flag log_errors On
+</IfModule>

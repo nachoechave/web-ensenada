@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../../core/media-url.pipe';
 import { ChangeDetectorRef, Component, DestroyRef, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
@@ -8,7 +9,7 @@ import { NoticiasService } from '../../../services/noticias.service';
 
 @Component({
   selector: 'app-admin-noticias',
-  imports: [RouterLink],
+  imports: [MediaUrl, RouterLink],
   templateUrl: './admin-noticias.html',
   styleUrl: './admin-noticias.css',
 })

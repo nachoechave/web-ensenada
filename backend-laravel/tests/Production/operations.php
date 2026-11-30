@@ -86,7 +86,7 @@ if (getenv('ENSENADA_TEST_DATABASE_PROFILE') === 'cpanel-dml') {
 }
 // A fresh SHA alone must not authorize applying a candidate based on an older original.
 $current = '/home/ensenada/public_html/.htaccess';
-(new Process([PHP_BINARY, $ops.'/cutover.php', 'rollback', $current, '/source/tests/Production/original.htaccess', hash_file('sha256', $current), '--authorized']))->mustRun();
+(new Process([PHP_BINARY, $ops.'/cutover.php', 'rollback', $current, '/real-evidence/htaccess-original', hash_file('sha256', $current), '--authorized']))->mustRun();
 $candidate = '/tmp/stale-candidate-'.bin2hex(random_bytes(8));
 (new Process([PHP_BINARY, $ops.'/cutover.php', 'candidate', $current, $candidate]))->mustRun();
 $original = file_get_contents($current);
@@ -108,11 +108,11 @@ verifyOperation(str_contains((string) $response->getBody(), 'WORDPRESS-UNCHANGED
 verifyOperation(str_contains((string) $http->get('/')->getBody(), '<base href="/">'), 'Preview autorizado');
 controlOperation('close');
 $current = '/home/ensenada/public_html/.htaccess';
-$p = new Process([PHP_BINARY, $ops.'/cutover.php', 'rollback', $current, '/source/tests/Production/original.htaccess', str_repeat('0', 64), '--authorized']);
+$p = new Process([PHP_BINARY, $ops.'/cutover.php', 'rollback', $current, '/real-evidence/htaccess-original', str_repeat('0', 64), '--authorized']);
 $p->run();
 verifyOperation(! $p->isSuccessful(), 'Rollback rechaza SHA obsoleto');
-(new Process([PHP_BINARY, $ops.'/cutover.php', 'rollback', $current, '/source/tests/Production/original.htaccess', hash_file('sha256', $current), '--authorized']))->mustRun();
-verifyOperation(file_get_contents($current) === file_get_contents('/source/tests/Production/original.htaccess'), 'Rollback conserva exactamente cada byte');
+(new Process([PHP_BINARY, $ops.'/cutover.php', 'rollback', $current, '/real-evidence/htaccess-original', hash_file('sha256', $current), '--authorized']))->mustRun();
+verifyOperation(file_get_contents($current) === file_get_contents('/real-evidence/htaccess-original'), 'Rollback conserva exactamente cada byte');
 verifyOperation(str_contains((string) $http->get('/')->getBody(), 'WORDPRESS-UNCHANGED'), 'WordPress restaurado');
 (new Process([PHP_BINARY, '/source/tests/Production/refresh-apache.php']))->mustRun();
 verifyOperation($status() === 503, 'Reinstalar reglas no habilita API');

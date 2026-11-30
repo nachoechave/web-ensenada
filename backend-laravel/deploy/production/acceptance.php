@@ -1,6 +1,7 @@
 <?php
 
 declare(strict_types=1);
+use App\Support\AcceptanceHacienda;
 use App\Support\IwindsProduction;
 use App\Support\ProductionDatabaseProfile;
 use App\Support\ProductionPermissions;
@@ -14,7 +15,7 @@ if (PHP_SAPI !== 'cli') {
     exit(1);
 }
 $origin = 'https://www.ensenada.gov.ar';
-$options = getopt('', ['news:', 'hacienda:', 'image:', 'provider:', 'private-document:', 'staging-basic-file:', 'accept-cpanel-dml-production-risk', 'schema-config:']);
+$options = getopt('', ['news:', 'hacienda:', 'allow-empty-hacienda', 'image:', 'provider:', 'private-document:', 'staging-basic-file:', 'accept-cpanel-dml-production-risk', 'schema-config:']);
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 try {
     SharedDatabaseLease::production(true);
@@ -24,6 +25,7 @@ try {
     $schema = SharedDatabaseTransfer::schemaPdo($options['schema-config'] ?? '');
     SharedDatabaseAudit::schema($schema);
     SharedDatabaseTransfer::requireTriggerProof($schema);
+    $emptyHacienda = AcceptanceHacienda::mode($options, $schema);
     ProductionDatabaseProfile::verifyActivation();
     ProductionDatabaseProfile::requireActivationFlag(isset($options['accept-cpanel-dml-production-risk']) ? ['accept-cpanel-dml-production-risk' => true] : []);
     if (! IwindsProduction::enabled() || ! IwindsProduction::isolationVerified()) {
@@ -37,8 +39,8 @@ try {
     if (! preg_match('/\A[^:\r\n]+:[^\r\n]+\z/D', $stageBasic)) {
         throw new RuntimeException;
     }
-} catch (Throwable) {
-    fwrite(STDERR, "BLOQUEADO propiedad exclusiva, perfil SQL autorizado/aceptación de riesgo, marcador válido o archivo Basic privado pendientes.\n");
+} catch (Throwable $error) {
+    fwrite(STDERR, "BLOQUEADO propiedad exclusiva, perfil SQL autorizado, trigger, modo Hacienda, marcador válido o archivo Basic privado pendientes.\n");
     exit(1);
 }
 $checks = 0;
@@ -68,6 +70,7 @@ function requestAcceptance(string $path, bool $staging = false): array
 
     return [$info['http_code'], substr($raw, $info['header_size']), substr($raw, 0, $info['header_size'])];
 }
+echo 'Modo Hacienda: '.($emptyHacienda ? 'vacío explícito, cero publicaciones y archivos verificados' : 'completo')."\n";
 foreach (['/api/site-content', '/api/noticias', '/api/auth/me', '/api/admin/usuarios'] as $path) {
     [$status] = requestAcceptance($path, true);
     assertAcceptance($status === 503, 'staging sin acceso a datos productivos aun con Basic '.$path);
@@ -90,6 +93,9 @@ foreach (['/api/noticias', '/api/noticias/destacadas', '/api/hacienda', '/api/pr
     if ($path === '/api/noticias') {
         assertAcceptance(isset($json['content'],$json['page'],$json['totalElements']), 'paginación Noticias');
     }
+    if ($path === '/api/hacienda' && $emptyHacienda) {
+        assertAcceptance(AcceptanceHacienda::emptyList($body), 'Hacienda vacía conserva exactamente el contrato []');
+    }
     assertAcceptance(! preg_match('/"(?:password|token_hash|jwt_secret)"\s*:/i', $body), 'sin secretos en respuesta');
 }
 foreach (['/api/auth/me', '/api/admin/usuarios', '/api/admin/noticias', '/api/admin/hacienda', '/api/admin/site-content', '/api/admin/proveedores/documentos'] as $path) {
@@ -100,9 +106,12 @@ foreach (['/.env', '/vendor/autoload.php', '/storage/logs/laravel.log', '/web-pr
     [$status] = requestAcceptance($path);
     assertAcceptance(in_array($status, [403, 404], true), 'archivo interno bloqueado');
 }
-$required = ['news', 'hacienda', 'image', 'provider', 'private-document'];
+$required = ['news', 'image', 'provider', ...($emptyHacienda ? [] : ['hacienda', 'private-document'])];
 assertAcceptance(array_diff($required, array_keys($options)) === [], 'URLs aprobadas de noticias, imágenes y documentos requeridas para validación completa');
 foreach (['news' => '/api/noticias/', 'hacienda' => '/api/hacienda/'] as $key => $prefix) {
+    if ($key === 'hacienda' && $emptyHacienda) {
+        continue;
+    }
     assertAcceptance(preg_match('/\A[a-z0-9-]+\z/D', $options[$key]) === 1, 'identificador');
     [$status,$body] = requestAcceptance($prefix.$options[$key]);
     assertAcceptance($status === 200 && is_array(json_decode($body, true)), 'detalle '.$key);
@@ -112,6 +121,23 @@ foreach (['image', 'provider'] as $key) {
     assertAcceptance($status === 200 && strlen($body) > 0, 'descarga '.$key);
     assertAcceptance(str_contains(strtolower($headers), 'nosniff'), 'nosniff descarga');
 }
-[$status] = requestAcceptance($options['private-document']);
-assertAcceptance($status === 404, 'documento privado inaccesible');
+if ($emptyHacienda) {
+    foreach (['/api/hacienda/'.AcceptanceHacienda::MISSING_ID, AcceptanceHacienda::MISSING_DOCUMENT] as $path) {
+        [$status] = requestAcceptance($path);
+        assertAcceptance($status === 404, 'Hacienda inexistente responde 404 '.$path);
+        [$status] = requestAcceptance($path, true);
+        assertAcceptance($status === 503, 'Hacienda permanece aislada en staging '.$path);
+    }
+    foreach (['/api/admin/hacienda/'.AcceptanceHacienda::MISSING_ID, '/api/admin/hacienda/'.AcceptanceHacienda::MISSING_ID.'/archivos/1/contenido'] as $path) {
+        [$status] = requestAcceptance($path);
+        assertAcceptance($status === 401, 'detalle/documento administrativo exige sesión '.$path);
+    }
+    // Detect writes during acceptance rather than approving a now-stale empty-mode assertion.
+    AcceptanceHacienda::assertEmpty($schema);
+    assertAcceptance(true, 'Hacienda sigue sin registros al finalizar; no se generaron fixtures');
+}
+if (isset($options['private-document'])) {
+    [$status] = requestAcceptance($options['private-document']);
+    assertAcceptance($status === 404, 'documento privado inaccesible');
+}
 echo "OK $checks comprobaciones. Falta la aceptación administrativa manual y la comparación de servicios críticos.\n";

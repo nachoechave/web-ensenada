@@ -3,19 +3,20 @@ $ErrorActionPreference='Stop'
 $taskLaravel=(Resolve-Path "$PSScriptRoot/../..").Path
 $taskRepository=(Resolve-Path "$taskLaravel/..").Path
 $taskBaseline=(Resolve-Path "$taskRepository/../../output/iwinds-production-cutover-20261127/web-ensenada-iwinds-production.zip").Path
-$taskPrior=(Resolve-Path "$taskRepository/../../output/iwinds-cpanel-dml-20261127/web-ensenada-iwinds-cpanel-dml.zip").Path
+$taskPrior=(Resolve-Path "$taskRepository/../../output/iwinds-trigger-compat-20261130/web-ensenada-iwinds-trigger-compat.zip").Path
 $taskOldProfile=$env:ENSENADA_TEST_DATABASE_PROFILE
 $taskOldSql=$env:ENSENADA_TEST_SQL_PROFILE
 $env:ENSENADA_TEST_DATABASE_PROFILE=$Profile
 $env:ENSENADA_TEST_SQL_PROFILE=if($Profile-eq 'cpanel-dml'){'accounts-dml.sql'}else{'accounts.sql'}
 $taskOutput=Join-Path $taskLaravel 'output/shared-update'
+New-Item -ItemType Directory -Force (Join-Path $taskLaravel 'output/prepared-update') | Out-Null
 New-Item -ItemType Directory -Force $taskOutput | Out-Null
 function Run-Docker { & docker @args; if($LASTEXITCODE -ne 0){throw "Docker falló: $($args[0]) $($args[1])"} }
 Push-Location $taskLaravel
 try {
     # Only this named disposable project, all DB storage is tmpfs; no persistent volumes or published ports.
     Run-Docker compose -f tests/Production/compose.yaml down --volumes
-    Run-Docker run --rm --mount "type=bind,source=$taskLaravel,target=/source" --mount "type=bind,source=$taskPrior,target=/base.zip,readonly" --entrypoint sh ensenada-auth-stage2-app:local -c 'php /source/deploy/production/build-shared-update.php /source /base.zip /tmp/increment.zip && cp /tmp/increment.zip /source/output/shared-update/web-ensenada-iwinds-shared-database.zip'
+    Run-Docker run --rm --mount "type=bind,source=$taskLaravel,target=/source" --mount "type=bind,source=$taskPrior,target=/base.zip,readonly" --entrypoint sh ensenada-auth-stage2-app:local -c 'php /source/deploy/production/build-prepared-update.php /source /base.zip /tmp/increment.zip && cp /tmp/increment.zip /source/output/prepared-update/prepared.zip'
     Run-Docker compose -f tests/Production/compose.yaml up -d apache
     $ready=$false
     for($i=0;$i -lt 90;$i++) {
@@ -59,6 +60,7 @@ try {
     if($LASTEXITCODE-ne 0){throw 'Transferencia de prueba fallida.'}
     Run-Docker compose -f tests/Production/compose.yaml exec -T apache sh -c 'chown www-data:www-data /home/ensenada/respaldos_privados/restore-proof.json && chmod 600 /home/ensenada/respaldos_privados/restore-proof.json'
     Run-Docker compose -f tests/Production/compose.yaml exec -T -u www-data apache php /source/tests/SharedDatabase/post.php
+    Run-Docker compose -f tests/Production/compose.yaml exec -T -u www-data apache php /source/tests/PreparedAcceptance/empty.php
     Run-Docker compose -f tests/Production/compose.yaml exec -T -u www-data apache php /source/tests/Production/http.php
     Run-Docker compose -f tests/Production/compose.yaml exec -T -u www-data apache php /source/tests/Production/operations.php
     Run-Docker compose -f tests/Production/compose.yaml exec -T -u www-data apache php /source/tests/SharedDatabase/audit-integrity.php

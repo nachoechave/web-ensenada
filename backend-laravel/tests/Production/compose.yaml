@@ -31,7 +31,9 @@ services:
       - ../../../../../output/iwinds-production-cutover-20261127/web-ensenada-iwinds-production.zip:/base-release.zip:ro
       - ../../../../../output/iwinds-shared-database-20261127/web-ensenada-iwinds-shared-database.zip:/prior-update.zip:ro
       - ../../../../../output/iwinds-cpanel-dml-20261127/web-ensenada-iwinds-cpanel-dml.zip:/second-update.zip:ro
-      - ../../output/shared-update/web-ensenada-iwinds-shared-database.zip:/shared-update.zip:ro
+      - ../../../../../output/iwinds-trigger-compat-20261130/web-ensenada-iwinds-trigger-compat.zip:/shared-update.zip:ro
+      - ../../output/prepared-update/prepared.zip:/prepared-update.zip:ro
+      - ../../output/cutover-evidence:/real-evidence:ro
       - mysql-socket:/run/mysqld
     tmpfs: [/home/ensenada, /tmp]
 networks:

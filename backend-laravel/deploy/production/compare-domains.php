@@ -5,45 +5,55 @@ if (PHP_SAPI !== 'cli') {
     http_response_code(404);
     exit(1);
 }
-// Accept the existing text inventory: one URL or host per line, with optional status/redirect columns.
-// Snapshot format is TSV: URL, status, redirect. Never follows redirects to another system.
-$op = $argv[1] ?? '';
-$file = $argv[2] ?? '';
-if (! in_array($op, ['snapshot', 'compare'], true) || ! is_file($file)) {
-    fwrite(STDERR, "Uso: compare-domains.php snapshot INVENTARIO | compare BASELINE_TSV\n");
-    exit(1);
-}
-$failed = false;
-$count = 0;
-foreach (file($file, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) as $line) {
-    if (str_starts_with(trim($line), '#')) {
-        continue;
+require dirname(__DIR__, 2).'/vendor/autoload.php';
+use App\Support\DomainAcceptance;
+
+try {
+    $op = $argv[1] ?? '';
+    $file = $argv[2] ?? '';
+    if ($op === 'import' && count($argv) === 4) {
+        $data = DomainAcceptance::import(file_get_contents($file), file_get_contents($argv[3]));
+        echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
+        exit(0);
     }
-    if (! preg_match('~(?:https://)?([a-z0-9-]+(?:\.[a-z0-9-]+)*\.ensenada\.gov\.ar|ensenada\.gov\.ar)(?=[:/\s]|$)~i', $line, $parts)) {
-        continue;
+    $flags = array_slice($argv, 3);
+    if (! in_array($op, ['snapshot', 'compare'], true) || ! is_file($file) || is_link($file) || count($flags) !== count(array_unique($flags)) || array_diff($flags, ['--after-cutover', '--acknowledge-preexisting-outages']) !== [] || ($op !== 'compare' && $flags !== [])) {
+        throw new RuntimeException('Uso: compare-domains.php import TSV DOMINIOS_JSON | snapshot INVENTARIO_45 | compare BASELINE_JSON [--after-cutover] [--acknowledge-preexisting-outages]');
     }
-    $url = 'https://'.strtolower($parts[1]).'/';
-    $ch = curl_init($url);
-    curl_setopt_array($ch, [CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 20]);
-    curl_exec($ch);
-    $code = curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
-    $redirect = curl_getinfo($ch, CURLINFO_REDIRECT_URL);
-    curl_close($ch);
-    $actual = $url."\t".sprintf('%03d', $code)."\t".$redirect;
+    $text = file_get_contents($file);
     if ($op === 'snapshot') {
-        echo $actual."\n";
-    } else {
-        if ($actual !== $line) {
-            echo 'CAMBIO '.$actual."\n";
-            $failed = true;
-        } else {
-            echo 'IGUAL '.$parts[1]."\n";
+        $records = [];
+        foreach (DomainAcceptance::inventory($text) as $url) {
+            $records[] = DomainAcceptance::request($url);
         }
+        echo json_encode(['version' => 2, 'captured_at' => gmdate('c'), 'domains' => $records], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n";
+    } else {
+        $records = DomainAcceptance::baseline(json_decode($text, true, flags: JSON_THROW_ON_ERROR));
+        $failed = false;
+        $outages = 0;
+        foreach ($records as $host => $before) {
+            try {
+                $same = DomainAcceptance::matches($before, DomainAcceptance::request($before['url']), in_array('--after-cutover', $flags, true));
+            } catch (Throwable) {
+                $same = false;
+            }
+            $outage = DomainAcceptance::unavailable($before);
+            if ($outage) {
+                $outages++;
+            }
+            echo ($same ? ($outage ? 'PREEXISTENTE NO VERIFICABLE ' : 'OK ') : 'BLOQUEADO ').$host."\n";
+            $failed = $failed || ! $same;
+        }
+        if ($failed) {
+            throw new RuntimeException('Interrumpir el corte: al menos un dominio cambió o dejó de ser verificable.');
+        }
+        if ($outages && ! in_array('--acknowledge-preexisting-outages', $flags, true)) {
+            fwrite(STDERR, "PENDIENTE: $outages incidencias previas requieren reconocimiento explícito, no equivalen a salud comprobada.\n");
+            exit(2);
+        }
+        echo "Sin diferencias inesperadas en 45 dominios. Incidencias previas NO verificables: $outages. Completar controles funcionales.\n";
     }
-    $count++;
-}
-if ($count === 0) {
-    fwrite(STDERR, "Inventario sin dominios reconocibles.\n");
+} catch (Throwable $e) {
+    fwrite(STDERR, 'BLOQUEADO: '.$e->getMessage()."\n");
     exit(1);
 }
-exit($failed ? 1 : 0);

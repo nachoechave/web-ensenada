@@ -31,5 +31,6 @@ cp -R /angular/. /home/ensenada/public_html/web-produccion/
 cp /angular/index.csr.html /home/ensenada/public_html/web-produccion/index.html
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout /tmp/key.pem -out /tmp/cert.pem -subj /CN=www.ensenada.gov.ar -addext 'subjectAltName=DNS:www.ensenada.gov.ar,DNS:ensenada.gov.ar,DNS:prueba.ensenada.gov.ar,DNS:tramites.ensenada.gov.ar' >/dev/null 2>&1
 chmod 644 /tmp/cert.pem
+php /source/tests/PreparedAcceptance/real-apache.php
 chown -R www-data:www-data /home/ensenada
 exec apache2-foreground

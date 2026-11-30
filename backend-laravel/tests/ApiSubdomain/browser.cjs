@@ -4,6 +4,8 @@ const fs = require('node:fs');
   const browser = await chromium.launch({args: ['--no-sandbox', '--no-proxy-server', '--host-resolver-rules=MAP www.ensenada.gov.ar 127.0.0.1, MAP api.ensenada.gov.ar 127.0.0.1']});
   const context = await browser.newContext({ignoreHTTPSErrors: true, viewport: {width:1366,height:900}});
   const page = await context.newPage(); const web='https://www.ensenada.gov.ar', api='https://api.ensenada.gov.ar';
+  // Let component refreshes finish before the test leaves a view; do not mask aborted API fetches.
+  const navigate=async url=>{await page.waitForLoadState('networkidle');return page.goto(url);};
   const errors=[]; const failed=[]; const successfulImages=new Set(); let checks=0;
   page.on('pageerror', e=>errors.push(e.message));
   page.on('requestfailed', r=> {if(r.url().startsWith(api)) failed.push([r.url(),r.failure()?.errorText,r.resourceType()]);});
@@ -13,7 +15,7 @@ const fs = require('node:fs');
   const response=(path,method,status)=>page.waitForResponse(r=>r.url()===api+path&&r.request().method()===method&&r.status()===status);
   const read=path=>page.evaluate(async url=>{const r=await fetch(url,{credentials:'include'});if(!r.ok)throw Error('HTTP '+r.status);return r.json();},api+path);
   const login=async role=>{
-    await page.goto(web+'/admin/login'); await page.locator('[name=email]').fill(role+'@example.test');
+    await navigate(web+'/admin/login'); await page.locator('[name=email]').fill(role+'@example.test');
     await page.locator('[name=password]').fill('Synthetic-Production-Test-123!');
     await Promise.all([response('/api/auth/login','POST',200),page.getByRole('button',{name:'Ingresar',exact:true}).click()]);
     await page.waitForURL(web+'/admin');checks++;
@@ -23,7 +25,7 @@ const fs = require('node:fs');
   const cookies=await context.cookies(api);
   assert(cookies.some(c=>c.name==='__Host-WEB_ENSENADA_SESSION'&&c.domain==='api.ensenada.gov.ar'&&c.path==='/'&&c.httpOnly&&c.secure&&c.sameSite==='Strict'),'Cookie API exclusiva');
   assert(!(await context.cookies(web)).some(c=>c.name.includes('SESSION')),'JWT no se envía a WordPress');
-  await page.goto(web+'/admin/noticias/nueva');
+  await navigate(web+'/admin/noticias/nueva');
   // Preview must work even when the document does not disclose a Referer.
   await page.evaluate(()=>{const m=document.createElement('meta');m.name='referrer';m.content='no-referrer';document.head.append(m);});
   await page.locator('[name=titulo]').fill('Crónica sintética API desde Chromium');
@@ -43,16 +45,16 @@ const fs = require('node:fs');
   const news=(await read('/api/admin/noticias')).find(n=>n.titulo==='Crónica sintética API desde Chromium');
   assert(news&&news.imagenes.length===6,'Persistencia de portada/galería');
   for(const width of [1920,1366,390]){
-    await page.setViewportSize({width,height:900});await page.goto(web+'/noticias/'+news.slug);
+    await page.setViewportSize({width,height:900});await navigate(web+'/noticias/'+news.slug);
     await page.getByRole('heading',{name:news.titulo,exact:true}).waitFor();
     await page.waitForFunction(()=>[...document.querySelectorAll('main img')].some(i=>i.currentSrc.startsWith('https://api.ensenada.gov.ar/uploads/')&&i.complete&&i.naturalWidth>0));
     await page.screenshot({path:'/results/api-'+width+'.png',fullPage:true});checks++;
   }
   assert((await page.locator('meta[property="og:image"]').getAttribute('content')).startsWith(api+'/uploads/'),'OG imagen API');
   assert((await page.locator('link[rel=canonical]').getAttribute('href'))===web+'/noticias/'+news.slug,'Canonical conserva www');
-  await page.setViewportSize({width:1366,height:900});await page.goto(web+'/admin');await logout();await login('admin');
+  await page.setViewportSize({width:1366,height:900});await navigate(web+'/admin');await logout();await login('admin');
   for(const path of ['/admin/usuarios','/admin/noticias','/admin/hacienda','/admin/proveedores','/admin/sitio']){
-    await Promise.all([page.waitForResponse(r=>r.url().startsWith(api+'/api/admin/')&&r.request().method()==='GET'&&r.status()===200),page.goto(web+path)]);checks++;
+    await Promise.all([page.waitForResponse(r=>r.url().startsWith(api+'/api/admin/')&&r.request().method()==='GET'&&r.status()===200),navigate(web+path)]);checks++;
   }
   const hero=page.locator('details').filter({has:page.locator('summary').filter({hasText:'Hero principal'})}).first();await hero.locator('summary').click();
   await Promise.all([response('/api/admin/archivos/sitio','POST',200),hero.locator('input[type=file]').setInputFiles('/results/original.webp')]);
@@ -61,12 +63,12 @@ const fs = require('node:fs');
   await Promise.all([response('/api/admin/archivos/sitio','POST',200),intendencia.locator('.gallery-upload input').setInputFiles('/results/original.png')]);
   await Promise.all([response('/api/admin/site-content','PUT',200),page.getByRole('button',{name:'Guardar y publicar',exact:true}).first().click()]);checks++;
   const cms=await read('/api/admin/site-content');assert(cms.hero.imagenes.some(x=>x.startsWith('/uploads/sitio/'))&&cms.intendencia.galeria.some(x=>x.startsWith('/uploads/sitio/')),'CMS conserva rutas relativas');
-  await page.goto(web+'/');await page.getByRole('heading',{name:'Portal sintético API',exact:true}).waitFor();checks++;
-  await page.goto(web+'/intendencia');await page.waitForFunction(()=>[...document.images].some(i=>i.currentSrc.includes('api.ensenada.gov.ar/uploads/sitio/')&&i.complete&&i.naturalWidth>0));checks++;
+  await navigate(web+'/');await page.getByRole('heading',{name:'Portal sintético API',exact:true}).waitFor();checks++;
+  await navigate(web+'/intendencia');await page.waitForFunction(()=>[...document.images].some(i=>i.currentSrc.includes('api.ensenada.gov.ar/uploads/sitio/')&&i.complete&&i.naturalWidth>0));checks++;
   // Fetch a synthetic private PDF through the real browser credentials/CORS path.
   const existing=(await read('/api/admin/hacienda')).find(p=>p.archivos.length);
   const pdf=Buffer.from(await page.evaluate(async url=>{const r=await fetch(url,{credentials:'include'});if(!r.ok)throw Error('Descarga privada falló');return [...new Uint8Array(await r.arrayBuffer())];},api+`/api/admin/hacienda/${existing.id}/archivos/${existing.archivos[0].id}/contenido`));checks++;
-  await page.goto(web+'/admin/hacienda/nueva');await page.locator('[name=titulo]').fill('Hacienda sintética navegador API');
+  await navigate(web+'/admin/hacienda/nueva');await page.locator('[name=titulo]').fill('Hacienda sintética navegador API');
   await page.locator('[name=descripcion]').fill('Dos documentos de prueba');await page.locator('[name=fecha]').fill('2026-11-30');
   await Promise.all([response('/api/admin/hacienda','POST',201),page.getByRole('button',{name:'Guardar borrador',exact:true}).click()]);
   await page.waitForURL(/\/admin\/hacienda\/editar\/\d+$/);const hid=Number(page.url().split('/').pop());checks++;
@@ -76,14 +78,14 @@ const fs = require('node:fs');
   await Promise.all([response(`/api/admin/hacienda/${hid}/archivos/orden`,'PUT',200),page.getByRole('button',{name:'Subir segundo.pdf',exact:true}).click()]);checks++;
   const download=page.waitForEvent('download');await page.getByRole('button',{name:'Revisar',exact:true}).first().click();assert((await download).suggestedFilename().endsWith('.pdf'),'Descarga privada administrativa desde formulario');
   await page.locator('[name=estado]').selectOption('PUBLICADA');await Promise.all([response(`/api/admin/hacienda/${hid}`,'PUT',200),page.getByRole('button',{name:'Guardar cambios',exact:true}).click()]);checks++;
-  const hp=await read('/api/admin/hacienda/'+hid);await page.goto(web+'/hacienda/'+hid);
+  const hp=await read('/api/admin/hacienda/'+hid);await navigate(web+'/hacienda/'+hid);
   assert(await page.locator('a[href^="'+api+'/uploads/hacienda/"]').count()>0,'Enlace público Hacienda apunta al API');
-  await page.goto(web+'/admin/hacienda/editar/'+hid);await page.locator('[name=estado]').selectOption('BORRADOR');
+  await navigate(web+'/admin/hacienda/editar/'+hid);await page.locator('[name=estado]').selectOption('BORRADOR');
   await Promise.all([response(`/api/admin/hacienda/${hid}`,'PUT',200),page.getByRole('button',{name:'Guardar cambios',exact:true}).click()]);
   assert(await page.evaluate(async url=>(await fetch(url,{credentials:'include'})).status,api+hp.archivos[0].url)===404,'Despublicación retira descarga pública');
   await Promise.all([response(`/api/admin/hacienda/${hid}/archivos/${hp.archivos[0].id}`,'DELETE',200),page.getByRole('button',{name:'Retirar segundo.pdf',exact:true}).click()]);checks++;
   await page.locator('[name=estado]').selectOption('ARCHIVADA');await Promise.all([response(`/api/admin/hacienda/${hid}`,'PUT',200),page.getByRole('button',{name:'Guardar cambios',exact:true}).click()]);checks++;
-  await page.goto(web+'/admin/proveedores');await page.locator('.upload-card input').first().fill('Proveedor sintético navegador API');
+  await navigate(web+'/admin/proveedores');await page.locator('.upload-card input').first().fill('Proveedor sintético navegador API');
   await page.locator('.upload-card input[type=file]').setInputFiles({name:'proveedor.pdf',mimeType:'application/pdf',buffer:pdf});
   await Promise.all([response('/api/admin/proveedores/documentos','POST',201),page.getByRole('button',{name:'+ Cargar documento',exact:true}).click()]);
   const provider=(await read('/api/admin/proveedores/documentos')).find(p=>p.titulo==='Proveedor sintético navegador API');assert(!!provider,'Proveedor persistente');
@@ -92,10 +94,10 @@ const fs = require('node:fs');
   const card=page.locator('.document-editor').nth(index);await card.locator('input[type=checkbox]').uncheck();
   await Promise.all([response('/api/admin/proveedores/documentos/'+provider.id,'PUT',200),card.getByRole('button',{name:'Guardar',exact:true}).click()]);
   assert(await page.evaluate(async url=>(await fetch(url,{credentials:'include'})).status,api+provider.url)===404,'Proveedor oculto inaccesible públicamente');
-  await page.goto(web+'/admin/usuarios');await page.locator('[name=nombre]').fill('Operador sintético navegador');await page.locator('[name=email]').fill('browser-api-'+Date.now()+'@example.test');
+  await navigate(web+'/admin/usuarios');await page.locator('[name=nombre]').fill('Operador sintético navegador');await page.locator('[name=email]').fill('browser-api-'+Date.now()+'@example.test');
   await page.locator('[name=password]').fill('Synthetic-Browser-123!');await page.locator('[name=rol]').selectOption('PRENSA');
   await Promise.all([response('/api/admin/usuarios','POST',201),page.getByRole('button',{name:'Crear usuario',exact:true}).click()]);checks++;
-  await page.goto(web+'/admin');await logout();
+  await navigate(web+'/admin');await logout();
   assert(!(await context.cookies(api)).some(c=>c.name==='__Host-WEB_ENSENADA_SESSION'),'Logout elimina cookie');
   // Setting crossorigin or leaving an Angular view can cancel a duplicate image request.
   // Accept only image cancellations with a separately observed successful fetch of that URL.

@@ -1,6 +1,8 @@
 services:
   apache:
     image: ensenada-api-apache:local
+    environment:
+      ENSENADA_TEST_LOGGING_PATCH: ${ENSENADA_TEST_LOGGING_PATCH:-false}
     entrypoint: [sh, /source/tests/ApiSubdomain/setup.sh]
     tmpfs: !override [/tmp]
     volumes:

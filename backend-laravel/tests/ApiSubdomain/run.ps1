@@ -1,4 +1,4 @@
-param([switch]$KeepContainers, [ValidateSet('per-table','cpanel-dml')][string]$Profile='per-table', [Parameter(Mandatory=$true)][string]$ApiZip)
+param([switch]$KeepContainers, [ValidateSet('per-table','cpanel-dml')][string]$Profile='per-table', [Parameter(Mandatory=$true)][string]$ApiZip, [string]$LoggingPatchZip='')
 $ErrorActionPreference='Stop'
 $taskProject='ensenada-api-subdomain-'+$(if($Profile-eq 'per-table'){'pt'}else{'dml'})
 $taskLaravel=(Resolve-Path "$PSScriptRoot/../..").Path
@@ -11,6 +11,12 @@ $env:ENSENADA_TEST_DATABASE_PROFILE=$Profile
 $env:ENSENADA_TEST_SQL_PROFILE=if($Profile-eq 'cpanel-dml'){'accounts-dml.sql'}else{'accounts.sql'}
 $env:ENSENADA_FINAL_ZIP=(Resolve-Path "$taskRepository/../../output/iwinds-final-acceptance-20261130/web-ensenada-iwinds-final-acceptance.zip").Path
 $env:ENSENADA_API_ZIP=(Resolve-Path $ApiZip).Path
+$taskOldLoggingPatch=$env:ENSENADA_TEST_LOGGING_PATCH
+$env:ENSENADA_TEST_LOGGING_PATCH='false'
+if($LoggingPatchZip){
+    Copy-Item -LiteralPath (Resolve-Path $LoggingPatchZip).Path -Destination (Join-Path $taskLaravel 'output/logging-patch.zip')
+    $env:ENSENADA_TEST_LOGGING_PATCH='true'
+}
 $taskOutput=Join-Path $taskLaravel ('output/api-subdomain-tests/'+$Profile)
 New-Item -ItemType Directory -Force (Join-Path $taskLaravel 'output/prepared-update') | Out-Null
 New-Item -ItemType Directory -Force $taskOutput | Out-Null
@@ -90,5 +96,6 @@ try {
     if(!$KeepContainers){Run-Docker compose -p $taskProject -f tests/Production/compose.yaml -f tests/ApiSubdomain/compose.yaml down --volumes}
     $env:ENSENADA_TEST_DATABASE_PROFILE=$taskOldProfile
     $env:ENSENADA_TEST_SQL_PROFILE=$taskOldSql
+    $env:ENSENADA_TEST_LOGGING_PATCH=$taskOldLoggingPatch
     Pop-Location
 }

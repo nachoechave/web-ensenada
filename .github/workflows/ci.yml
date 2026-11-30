@@ -5,6 +5,12 @@ on:
 permissions:
   contents: read
 jobs:
+  deployment-logging:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reproduce cPanel logging and reject unsafe configuration with PHP 8.3
+        run: docker run --rm --network none -v "$PWD:/source:ro" -w /source php:8.3.36-cli-bookworm php backend-laravel/tests/ApiSubdomain/logging-ci.php
   frontend:
     runs-on: ubuntu-latest
     defaults:

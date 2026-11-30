@@ -9,6 +9,7 @@ umask(0077);
 use App\Support\ProductionTransport as Transport;
 use App\Support\SharedDatabaseLease as Lease;
 use Dotenv\Dotenv;
+use Ensenada\Deployment\CpanelPhpConfiguration;
 
 try {
     $root = '/home/ensenada/backend-laravel-produccion';
@@ -141,16 +142,9 @@ try {
                 throw new RuntimeException('Raíz API propia, sin puente/topología previos requerida.');
             }
             $original = is_file($web.'/.htaccess') ? file_get_contents($web.'/.htaccess') : '';
-            // Preserve cPanel-generated handlers/INI, reject an unknown access or rewrite policy.
-            foreach (preg_split('/\R/', $original) as $line) {
-                $line = trim($line);
-                if ($line === '' || str_starts_with($line, '#')) {
-                    continue;
-                }
-                if (! preg_match('~\A(?:</?IfModule(?:\s+(?:mime_module|mod_mime\.c|php8_module|lsapi_module))?>|AddHandler application/x-httpd-ea-php83(?:\s+\.(?:php|php8|phtml))+|php_(?:value|flag)\s+(?:display_errors|max_execution_time|max_input_time|max_input_vars|memory_limit|post_max_size|session\.gc_maxlifetime|session\.save_path|upload_max_filesize|zlib\.output_compression)\s+[A-Za-z0-9_/." -]+)\z~iD', $line)) {
-                    throw new RuntimeException('Revisar .htaccess API desconocido; no se sobrescribe.');
-                }
-            }
+            require_once __DIR__.'/CpanelPhpConfiguration.php';
+            CpanelPhpConfiguration::htaccess($original);
+            CpanelPhpConfiguration::directory($web);
             $envFile = $root.'/.env';
             $raw = file_get_contents($envFile);
             $env = Dotenv::parse($raw);

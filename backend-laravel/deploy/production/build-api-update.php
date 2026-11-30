@@ -79,6 +79,7 @@ $files['apache/main-original.htaccess'] = $postRollback;
 $files['apache/main-candidate.htaccess'] = $candidate;
 $files['apache/main-candidate.htaccess.receipt'] = $candidate.'.receipt';
 $files['update.php'] = $source.'/deploy/production/update-api.php';
+$files['CpanelPhpConfiguration.php'] = $source.'/deploy/production/CpanelPhpConfiguration.php';
 $files['README.md'] = $source.'/deploy/production/API-SUBDOMAIN.md';
 $release = ['format' => 'api-subdomain-v1', 'baseline_sha256' => hash_file('sha256', $baselineZip), 'baseline' => $baseline,
     'changes' => $changes, 'angular' => $angular, 'main_original' => hash_file('sha256', $postRollback), 'main_candidate' => hash_file('sha256', $candidate)];

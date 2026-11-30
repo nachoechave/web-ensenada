@@ -32,6 +32,14 @@ file_put_contents($backupFile, $original.'altered');
 command(['/tmp/api-update/update.php', 'rollback'], false);
 file_put_contents($backupFile, $original);
 command(['/tmp/api-update/update.php', 'rollback']);
+if (getenv('ENSENADA_TEST_LOGGING_PATCH') === 'true') {
+    $logging = json_decode(file_get_contents('/tmp/logging-before.json'), true);
+    $web = '/home/ensenada/public_html/api.ensenada.gov.ar';
+    ok(hash_file('sha256', $web.'/.user.ini') === $logging['user_ini'] && hash_file('sha256', $web.'/php.ini') === $logging['php_ini'], 'reversión conserva ambos INI originales');
+    command(['/home/ensenada/iwinds-cpanel-logging-patch/patch.php', 'rollback', '/home/ensenada/iwinds-api-subdomain']);
+    ok(hash_file('sha256', '/tmp/api-update/update.php') === $logging['updater'] && hash_file('sha256', '/tmp/api-update/MANIFEST.json') === $logging['manifest'], 'instalador y manifiesto del quinto restaurados exactamente');
+    ok(hash_file('sha256', '/tmp/api-update/UPDATE.json') === $logging['release'], 'release id intacto después de ambas reversiones');
+}
 ok(Audit::fullDigest(schema(), Lease::key()) === $data && Audit::files(P.'/storage/app/private') === $files, 'rollback conserva todas las escrituras y archivos nuevos');
 ok(Lease::state() === $before['state'] && hash_file('sha256', Lease::ROOT.'/control.key') === $before['control_key_sha'], 'rollback conserva propietario y claves');
 ok(hash_file('sha256', P.'/.env') === $before['env'] && Lease::fingerprint(Audit::env(P)) === $before['identity'], 'entorno y claves anteriores exactos');

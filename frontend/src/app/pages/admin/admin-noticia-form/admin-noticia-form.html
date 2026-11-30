@@ -94,7 +94,7 @@
       <div class="admin-gallery">
         @for (url of imagenes; track url; let i = $index) {
           <div class="admin-gallery-item">
-            <img [src]="url" [alt]="'Imagen ' + (i + 1)" />
+            <img [src]="(url) | mediaUrl" [attr.crossorigin]="((url) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" [alt]="'Imagen ' + (i + 1)" />
             @if (noticia.imagen === url) { <strong>Portada</strong> }
             <button type="button" (click)="elegirPrincipal(url)" [disabled]="noticia.imagen === url || subiendoImagen">Elegir portada</button>
             <button type="button" (click)="eliminarImagen(url)" [disabled]="subiendoImagen">Quitar</button>

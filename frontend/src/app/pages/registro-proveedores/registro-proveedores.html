@@ -39,7 +39,7 @@
       } @else {
         <div class="documents-grid">
           @for (documento of documentos(); track documento.id) {
-            <a class="document-card" [href]="documento.url" target="_blank" rel="noopener noreferrer">
+            <a class="document-card" [href]="(documento.url) | mediaUrl" target="_blank" rel="noopener noreferrer">
               <span class="document-icon"><app-portal-icon [name]="icono(documento)"></app-portal-icon></span>
               <span class="document-copy">
                 <strong>{{ documento.titulo }}</strong>

@@ -4,7 +4,9 @@
 declare(strict_types=1);
 use App\Support\IwindsProduction;
 use App\Support\IwindsPublicProbe;
+use App\Support\ProductionTransport;
 use App\Support\SharedDatabaseLease;
+use Dotenv\Dotenv;
 
 $root = '/home/ensenada/backend-laravel-produccion';
 header('Cache-Control: no-store');
@@ -13,6 +15,7 @@ try {
     require_once $root.'/app/Support/IwindsPublicProbe.php';
     require_once $root.'/app/Support/IwindsProduction.php';
     require_once $root.'/app/Support/SharedDatabaseLease.php';
+    require_once $root.'/app/Support/ProductionTransport.php';
     if (! IwindsProduction::allows($_SERVER) || array_key_exists('_method', $_POST)) {
         http_response_code(404);
         exit;
@@ -21,6 +24,11 @@ try {
     if (! IwindsPublicProbe::stripApacheAuthorization($_SERVER, true)) {
         http_response_code(404);
         exit;
+    }
+    $apiTransport = ProductionTransport::api();
+    if ($apiTransport) {
+        ProductionTransport::cors($_SERVER);
+        ProductionTransport::verify();
     }
     SharedDatabaseLease::production(true);
     // Always take the shared lease before the application-specific lock.
@@ -33,6 +41,20 @@ try {
         http_response_code(503);
         header('Retry-After: 300');
         exit;
+    }
+    if ($apiTransport) {
+        // No bootstrap or database connection for preflight. A legacy marker cannot open this origin.
+        require_once $root.'/vendor/autoload.php';
+        $env = Dotenv::parse(file_get_contents($root.'/.env'));
+        $expected = ProductionTransport::marker(SharedDatabaseLease::fingerprint($env));
+        if (! hash_equals($expected, (string) file_get_contents($root.'/'.IwindsProduction::MARKER))) {
+            http_response_code(503);
+            exit;
+        }
+        if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+            http_response_code(204);
+            exit;
+        }
     }
     if (PHP_VERSION_ID < 80300 || PHP_VERSION_ID >= 80400
         || (ini_parse_quantity((string) ini_get('memory_limit')) !== -1 && ini_parse_quantity((string) ini_get('memory_limit')) < 268435456)

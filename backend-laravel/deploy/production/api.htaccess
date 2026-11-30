@@ -1,0 +1,37 @@
+Options -Indexes -MultiViews
+CGIPassAuth On
+DirectoryIndex disabled
+ErrorDocument 403 default
+ErrorDocument 404 default
+<RequireAny>
+Require expr "%{HTTP_HOST} == 'api.ensenada.gov.ar' && %{HTTPS} == 'on'"
+Require expr "%{HTTP_HOST} == 'api.ensenada.gov.ar' && %{REQUEST_URI} =~ m#^/\.well-known/acme-challenge/[A-Za-z0-9_-]+$# && %{REQUEST_METHOD} in {'GET', 'HEAD'}"
+</RequireAny>
+<IfModule mime_module>
+AddHandler application/x-httpd-ea-php83 .php
+</IfModule>
+RewriteEngine On
+# Reject unsupported credentials before PHP-FPM can discard Authorization.
+RewriteCond %{HTTP:Authorization} !^$
+RewriteCond %{HTTP:Authorization} !^Basic[[:space:]] [NC]
+RewriteRule ^(?:api|uploads)/ - [R=404,END]
+RewriteCond %{HTTP_HOST} ^api\.ensenada\.gov\.ar$
+RewriteCond %{REQUEST_METHOD} ^(?:GET|HEAD)$
+RewriteCond %{REQUEST_FILENAME} -f
+RewriteRule ^\.well-known/acme-challenge/[A-Za-z0-9_-]+$ - [END]
+RewriteCond %{HTTP_HOST} !^api\.ensenada\.gov\.ar$ [OR]
+RewriteCond %{HTTPS} !=on
+RewriteRule ^ - [R=404,END]
+RewriteCond %{THE_REQUEST} "[[:space:]]/[^[:space:]?]*(?:%|;|//|/\.(?:/|[[:space:]?]))" [NC]
+RewriteRule ^ - [R=404,END]
+RewriteCond %{THE_REQUEST} "[[:space:]]/+(?:ensenada-production\.php|web-produccion|backend-laravel|vendor|storage)(?:[/;?]|[[:space:]])" [NC]
+RewriteRule ^ - [R=404,END]
+RewriteRule ^(?:api|uploads)/ - [E=ENSENADA_PRODUCTION_ROUTE:1,E=ENSENADA_PRODUCTION_LINE:%{THE_REQUEST}]
+RewriteRule ^(?:api|uploads)/ ensenada-production.php [END]
+RewriteRule ^ - [R=404,END]
+<FilesMatch "(?i)^(?!ensenada-production\.php$).*(?:\.php(?:[./]|$)|^\.|\.ini$|\.log$|\.sql$|\.bak$|\.map$)">
+Require all denied
+</FilesMatch>
+<Files "ensenada-production.php">
+Require env REDIRECT_ENSENADA_PRODUCTION_ROUTE
+</Files>

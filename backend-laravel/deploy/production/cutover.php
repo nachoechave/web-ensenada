@@ -72,8 +72,11 @@ function replaceAtomic(string $path, string $content, string $expected, string $
     fclose($lock);
 }
 $op = $argv[1] ?? '';
-if ($op === 'candidate' && in_array(count($argv), [4, 5], true)) {
+if (in_array($op, ['candidate', 'candidate-api'], true) && in_array(count($argv), [4, 5], true)) {
     $original = regular($argv[2]);
+    if ($op === 'candidate-api' && (count($argv) !== 4 || hash('sha256', $original) !== '8cab6f723edbf0818f7bc1225b1ffa6926daa5431b184e62d3243ed5a1bc8b0e')) {
+        fail('Original posterior al rollback exacto requerido para el candidato API.');
+    }
     $output = $argv[3];
     if (file_exists($output) || is_link($output) || file_exists($output.'.receipt') || is_link($output.'.receipt')
         || str_contains($original, '# BEGIN ENSENADA PRODUCTION CUTOVER')) {
@@ -83,7 +86,7 @@ if ($op === 'candidate' && in_array(count($argv), [4, 5], true)) {
     if (substr_count($original, $anchor) !== 1 || ! str_contains($original, 'RewriteRule ^turnos(/(.*))?$ https://veterinaria.ensenada.gov.ar/$2 [R=301,L]')) {
         fail('No se encontró la redirección prioritaria esperada.');
     }
-    $fragment = regular(__DIR__.'/root.fragment');
+    $fragment = regular(__DIR__.($op === 'candidate-api' ? '/root-api.fragment' : '/root.fragment'));
     $preview = $argv[4] ?? null;
     if ($preview !== null && ! filter_var($preview, FILTER_VALIDATE_IP)) {
         fail('IP de revisión inválida.');
@@ -93,6 +96,9 @@ if ($op === 'candidate' && in_array(count($argv), [4, 5], true)) {
     $fragment = str_replace('#PREVIEW_EXPRESSION', $preview === null ? '' : "&& %{REMOTE_ADDR} == '".$preview."'", $fragment);
     $position = strpos($original, $anchor) + strlen($anchor);
     $candidate = substr($original, 0, $position)."\n\n".$fragment."\n".substr($original, $position);
+    if ($op === 'candidate-api') {
+        $candidate = "# BEGIN ENSENADA API HOST SCOPE\nRewriteEngine On\nRewriteCond %{HTTP_HOST} ^api\\.ensenada\\.gov\\.ar$ [NC]\nRewriteRule ^ - [L]\n# END ENSENADA API HOST SCOPE\n".$candidate;
+    }
     $stream = fopen($output, 'xb');
     if ($stream === false || fwrite($stream, $candidate) !== strlen($candidate)) {
         fail('No se pudo crear el candidato.');

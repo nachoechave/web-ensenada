@@ -87,7 +87,7 @@
       @for (noticia of noticias().slice(0, 4); track noticia.id) {
         <article class="latest-item">
           @if (noticia.imagen) {
-            <img [src]="noticia.imagen" [alt]="noticia.titulo" />
+            <img [src]="(noticia.imagen) | mediaUrl" [attr.crossorigin]="((noticia.imagen) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" [alt]="noticia.titulo" />
           } @else {
             <div class="latest-placeholder" aria-hidden="true">N</div>
           }

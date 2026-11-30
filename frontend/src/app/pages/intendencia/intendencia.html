@@ -9,7 +9,7 @@
         <p>{{ contenido().intendencia.descripcion }}</p>
       </div>
       <div class="hero-photo">
-        <img [src]="contenido().intendencia.imagen" [alt]="contenido().intendencia.nombre" />
+        <img [src]="(contenido().intendencia.imagen) | mediaUrl" [alt]="contenido().intendencia.nombre" />
       </div>
     </div>
   </section>
@@ -40,7 +40,7 @@
         <div class="galeria-grid">
           @for (imagen of contenido().intendencia.galeria; track $index) {
             <figure>
-              <img [src]="imagen" [alt]="contenido().intendencia.nombre + ' · imagen ' + ($index + 1)" loading="lazy" />
+              <img [src]="(imagen) | mediaUrl" [alt]="contenido().intendencia.nombre + ' · imagen ' + ($index + 1)" loading="lazy" />
             </figure>
           }
         </div>

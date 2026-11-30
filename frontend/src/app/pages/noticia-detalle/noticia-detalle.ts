@@ -8,10 +8,11 @@ import { Noticia } from '../../models/noticia.model';
 import { Footer } from '../../components/footer/footer';
 import { Navbar } from '../../components/navbar/navbar';
 import { NoticiasService } from '../../services/noticias.service';
+import { mediaUrl, MediaUrl } from '../../core/media-url.pipe';
 
 @Component({
   selector: 'app-noticia-detalle',
-  imports: [Navbar, Footer, RouterLink],
+  imports: [MediaUrl, Navbar, Footer, RouterLink],
   templateUrl: './noticia-detalle.html',
   styleUrl: './noticia-detalle.css',
 })
@@ -69,7 +70,8 @@ export class NoticiaDetalle {
   private actualizarSeo(noticia: Noticia): void {
     const origin = this.document.defaultView?.location.origin ?? '';
     const canonicalUrl = origin ? `${origin}/noticias/${noticia.slug}` : `/noticias/${noticia.slug}`;
-    const imageUrl = origin ? new URL(noticia.imagen, origin).href : noticia.imagen;
+    const resolved = mediaUrl(noticia.imagen);
+    const imageUrl = origin ? new URL(resolved, origin).href : resolved;
 
     this.title.setTitle(`${noticia.titulo} | Municipalidad de Ensenada`);
     this.meta.updateTag({ name: 'description', content: noticia.bajada });

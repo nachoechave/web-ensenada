@@ -5,6 +5,7 @@ use App\Support\AcceptanceHacienda;
 use App\Support\IwindsProduction;
 use App\Support\ProductionDatabaseProfile;
 use App\Support\ProductionPermissions;
+use App\Support\ProductionTransport;
 use App\Support\SharedDatabaseAudit;
 use App\Support\SharedDatabaseLease;
 use App\Support\SharedDatabaseTransfer;
@@ -17,6 +18,9 @@ if (PHP_SAPI !== 'cli') {
 $origin = 'https://www.ensenada.gov.ar';
 $options = getopt('', ['news:', 'hacienda:', 'allow-empty-hacienda', 'image:', 'provider:', 'private-document:', 'staging-basic-file:', 'accept-cpanel-dml-production-risk', 'schema-config:']);
 require dirname(__DIR__, 2).'/vendor/autoload.php';
+if (ProductionTransport::api()) {
+    $origin = ProductionTransport::API;
+}
 try {
     SharedDatabaseLease::production(true);
     $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
@@ -58,7 +62,9 @@ function requestAcceptance(string $path, bool $staging = false): array
 {
     global $origin,$stageBasic;
     assertAcceptance(str_starts_with($path, '/') && ! str_starts_with($path, '//') && ! preg_match('/[\r\n]/', $path), 'ruta de comprobación local');
-    $ch = curl_init(($staging ? 'https://prueba.ensenada.gov.ar' : $origin).$path);
+    $applicationPath = str_starts_with($path, '/api/') || str_starts_with($path, '/uploads/');
+    $target = $staging ? 'https://prueba.ensenada.gov.ar' : ($applicationPath ? $origin : ProductionTransport::FRONTEND);
+    $ch = curl_init($target.$path);
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_HEADER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_TIMEOUT => 60]);
     if ($staging) {
         curl_setopt($ch, CURLOPT_USERPWD, $stageBasic);

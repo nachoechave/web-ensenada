@@ -26,7 +26,7 @@ try {
     }
     $pdo->exec("SET time_zone='+00:00'");
     foreach ($manifest['archives'] as $name => $sha) {
-        if (! in_array($name, ['database.sql', 'production-private.tar', 'staging-private.tar', 'recovery-private.tar', 'control-private.tar', 'web-rollback.tar'], true)
+        if (! in_array($name, ['database.sql', 'production-private.tar', 'staging-private.tar', 'recovery-private.tar', 'control-private.tar', 'web-rollback.tar', 'api-web.tar'], true)
             || ! hash_equals($sha, hash_file('sha256', $backup.'/'.$name))) {
             throw new RuntimeException('Respaldo alterado.');
         }
@@ -43,7 +43,7 @@ try {
         $names = new Process(['tar', '-tf', $backup.'/'.$name]);
         $names->mustRun();
         foreach (explode("\n", trim($names->getOutput())) as $entry) {
-            if (! preg_match('~\A(?:backend-laravel(?:-produccion)?|staging-backend|web-db-transfer|web-produccion|[.]htaccess)(?:/[^\r\n]*)?\z~D', $entry)
+            if (! preg_match('~\A(?:backend-laravel(?:-produccion)?|staging-backend|web-db-transfer|web-produccion|api[.]ensenada[.]gov[.]ar|[.]htaccess)(?:/[^\r\n]*)?\z~D', $entry)
                 || preg_match('~(?:^|/)\.\.(?:/|$)|\\\\~', $entry)) {
                 throw new RuntimeException('Ruta fuera del respaldo.');
             }

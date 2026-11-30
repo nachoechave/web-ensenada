@@ -493,6 +493,9 @@ final class SharedDatabaseTransfer
             'staging-private.tar' => ['-C', SharedDatabaseLease::ROOT, 'staging-backend'],
             'control-private.tar' => ['--exclude=web-db-transfer/staging-backend', '-C', '/home/ensenada', 'web-db-transfer'],
             'web-rollback.tar' => ['-C', '/home/ensenada/public_html', '.htaccess', 'web-produccion']];
+        if (ProductionTransport::api()) {
+            $archives['api-web.tar'] = ['-C', '/home/ensenada/public_html', 'api.ensenada.gov.ar'];
+        }
         if (! is_dir(SharedDatabaseLease::PARKED)) {
             unset($archives['staging-private.tar']);
             $archives['recovery-private.tar'] = ['-C', '/home/ensenada', 'backend-laravel'];
@@ -576,7 +579,7 @@ final class SharedDatabaseTransfer
             if (SharedDatabaseAudit::schema($schema) !== json_decode(file_get_contents(SharedDatabaseLease::PROD.'/deploy/production/schema-reference.json'), true)) {
                 throw new RuntimeException('Esquema modificado.');
             }
-            SharedDatabaseLease::atomic(SharedDatabaseLease::PROD.'/.iwinds-production-enabled', 'production-v1 '.SharedDatabaseLease::fingerprint($env)."\n");
+            SharedDatabaseLease::atomic(SharedDatabaseLease::PROD.'/.iwinds-production-enabled', ProductionTransport::marker(SharedDatabaseLease::fingerprint($env)));
 
             return;
         }
@@ -602,7 +605,7 @@ final class SharedDatabaseTransfer
         }
         $env = SharedDatabaseAudit::env(SharedDatabaseLease::PROD);
         self::independentKeys(SharedDatabaseAudit::env(SharedDatabaseLease::PARKED), $env);
-        if (($env['APP_ENV'] ?? '') !== 'production' || ($env['APP_URL'] ?? '') !== 'https://www.ensenada.gov.ar'
+        if (($env['APP_ENV'] ?? '') !== 'production' || ($env['APP_URL'] ?? '') !== (ProductionTransport::api() ? ProductionTransport::API : 'https://www.ensenada.gov.ar')
             || ! in_array(strtolower($env['APP_DEBUG'] ?? ''), ['false', '(false)'], true)
             || ! in_array(strtolower($env['AUTH_LOCAL_ONLY'] ?? 'false'), ['false', '(false)'], true)
             || ! in_array(strtolower($env['AUTH_DISPOSABLE_MYSQL'] ?? 'false'), ['false', '(false)'], true)
@@ -616,7 +619,7 @@ final class SharedDatabaseTransfer
             self::revoke($pdo);
             self::state(['revoked' => true]);
         }
-        SharedDatabaseLease::atomic(SharedDatabaseLease::PROD.'/.iwinds-production-enabled', 'production-v1 '.SharedDatabaseLease::fingerprint($env)."\n");
+        SharedDatabaseLease::atomic(SharedDatabaseLease::PROD.'/.iwinds-production-enabled', ProductionTransport::marker(SharedDatabaseLease::fingerprint($env)));
         self::state(['owner' => 'production', 'phase' => 'active', 'activated_at' => time(), 'profile_activation' => ProductionDatabaseProfile::activationRecord()]);
     }
 
@@ -682,7 +685,7 @@ final class SharedDatabaseTransfer
     {
         $source = SharedDatabaseLease::PROD;
         $target = is_dir(SharedDatabaseLease::PARKED) ? SharedDatabaseLease::PARKED : SharedDatabaseLease::STAGE;
-        foreach (['SharedDatabaseLease.php', 'ProductionPermissions.php', 'ProductionDatabaseProfile.php', 'IwindsProduction.php', 'IwindsPublishedImages.php'] as $name) {
+        foreach (['SharedDatabaseLease.php', 'ProductionPermissions.php', 'ProductionDatabaseProfile.php', 'IwindsProduction.php', 'IwindsPublishedImages.php', 'ProductionTransport.php'] as $name) {
             self::archiveFile($target.'/app/Support/'.$name, 'recovery-code-'.$name);
             SharedDatabaseLease::atomic($target.'/app/Support/'.$name, file_get_contents($source.'/app/Support/'.$name));
         }

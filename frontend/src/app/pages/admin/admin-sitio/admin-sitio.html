@@ -98,7 +98,7 @@
           <div class="hero-image-list">
             @for (imagen of contenido.hero.imagenes; track $index) {
               <article class="hero-image-item">
-                <img [src]="imagen" [alt]="'Vista previa del hero ' + ($index + 1)" />
+                <img [src]="(imagen) | mediaUrl" [attr.crossorigin]="((imagen) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" [alt]="'Vista previa del hero ' + ($index + 1)" />
                 <div class="hero-image-meta">
                   <strong>Imagen {{ $index + 1 }} @if ($index === 0) { · inicial }</strong>
                   <input [(ngModel)]="contenido.hero.imagenes[$index]" />
@@ -186,7 +186,7 @@
                     <label>Fotografía del acceso destacado (opcional)<input [(ngModel)]="item.imagen" placeholder="/uploads/… o https://…" /></label>
                     <label class="upload-button">Subir fotografía JPG, PNG o WebP<input type="file" accept="image/jpeg,image/png,image/webp" [disabled]="subiendoImagen" (change)="subirImagenAcceso($event, $index)" /></label>
                     @if (item.imagen) {
-                      <img [src]="item.imagen" alt="Vista previa del acceso destacado" />
+                      <img [src]="(item.imagen) | mediaUrl" [attr.crossorigin]="((item.imagen) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" alt="Vista previa del acceso destacado" />
                       <button type="button" class="secondary" (click)="item.imagen = ''">Quitar fotografía</button>
                     }
                   </div>
@@ -206,7 +206,7 @@
           <div class="image-field">
             <label>Imagen principal<input [(ngModel)]="contenido.intendencia.imagen" /></label>
             <label class="upload-button">Subir imagen<input type="file" accept="image/*" (change)="subirImagen($event, 'intendencia')" /></label>
-            @if (contenido.intendencia.imagen) { <img [src]="contenido.intendencia.imagen" alt="Vista previa de Intendencia" /> }
+            @if (contenido.intendencia.imagen) { <img [src]="(contenido.intendencia.imagen) | mediaUrl" [attr.crossorigin]="((contenido.intendencia.imagen) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" alt="Vista previa de Intendencia" /> }
           </div>
           <p class="helper">Esta imagen se usa en la Home y como cabecera de /intendencia.</p>
 
@@ -226,7 +226,7 @@
           <div class="hero-image-list">
             @for (imagen of contenido.intendencia.galeria; track $index) {
               <article class="hero-image-item">
-                <img [src]="imagen" [alt]="'Foto de Intendencia ' + ($index + 1)" />
+                <img [src]="(imagen) | mediaUrl" [attr.crossorigin]="((imagen) | mediaUrl).startsWith('https://api.ensenada.gov.ar/uploads/') ? 'use-credentials' : null" [alt]="'Foto de Intendencia ' + ($index + 1)" />
                 <div class="hero-image-meta">
                   <strong>Foto {{ $index + 1 }}</strong>
                   <input [(ngModel)]="contenido.intendencia.galeria[$index]" />

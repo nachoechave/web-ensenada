@@ -3,10 +3,12 @@
 namespace App\Http\Controllers;
 
 use App\Auth\AuthTransactions;
+use App\Auth\CsrfTokens;
 use App\Auth\JavaBcrypt;
 use App\Auth\JwtSessions;
 use App\Models\Usuario;
 use App\Support\IwindsPublishedImages;
+use App\Support\ProductionTransport;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
@@ -128,10 +130,15 @@ class AuthController extends Controller
         $cookie = $this->sessions->cookie($token);
         $response->headers->setCookie($cookie);
         if (app()->environment('production') || (defined('ENSENADA_IWINDS_STAGING_MODE') && ENSENADA_IWINDS_STAGING_MODE === 'web-admin')) {
-            $response->headers->setCookie(Cookie::create(IwindsPublishedImages::PREVIEW_COOKIE)
+            $api = ProductionTransport::configured();
+            $response->headers->setCookie(Cookie::create(IwindsPublishedImages::previewCookieName())
                 ->withValue(IwindsPublishedImages::encodePreview($token))
-                ->withPath('/uploads')->withExpires($cookie->getExpiresTime())
+                ->withPath($api ? '/' : '/uploads')->withExpires($cookie->getExpiresTime())
                 ->withSecure(true)->withHttpOnly(true)->withSameSite(Cookie::SAMESITE_STRICT));
+            if ($api && $token === '') {
+                $response->headers->setCookie(Cookie::create(CsrfTokens::COOKIE, '')->withPath('/')
+                    ->withExpires(1)->withSecure(true)->withHttpOnly(true)->withSameSite('strict'));
+            }
         }
 
         return $response;

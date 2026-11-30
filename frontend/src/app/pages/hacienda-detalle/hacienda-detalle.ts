@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../core/media-url.pipe';
 import { Component, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Title, Meta } from '@angular/platform-browser';
@@ -10,7 +11,7 @@ import { tiposHacienda } from '../../models/hacienda.model';
 
 @Component({
   selector: 'app-hacienda-detalle',
-  imports: [Navbar, Footer, RouterLink],
+  imports: [MediaUrl, Navbar, Footer, RouterLink],
   templateUrl: './hacienda-detalle.html',
   styleUrl: './hacienda-detalle.css',
 })

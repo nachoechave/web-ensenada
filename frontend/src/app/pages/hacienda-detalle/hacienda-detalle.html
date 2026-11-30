@@ -37,15 +37,15 @@
                   <p>Podés visualizarlo en una nueva pestaña o descargarlo.</p>
                 </div>
                 <div class="document-actions">
-                  <a class="button-link primary" [href]="a.url" target="_blank" rel="noopener noreferrer">
+                  <a class="button-link primary" [href]="(a.url) | mediaUrl" target="_blank" rel="noopener noreferrer">
                     Ver documento
                   </a>
-                  <a class="button-link" [href]="a.url + '?descargar=true'">Descargar</a>
+                  <a class="button-link" [href]="(a.url + '?descargar=true') | mediaUrl">Descargar</a>
                 </div>
               } @else {
-                <img [src]="a.url" [alt]="'Documento escaneado: ' + a.nombreOriginal" loading="lazy" />
+                <img [src]="(a.url) | mediaUrl" [alt]="'Documento escaneado: ' + a.nombreOriginal" loading="lazy" />
                 <div class="document-actions">
-                  <a class="button-link" [href]="a.url + '?descargar=true'">Descargar imagen</a>
+                  <a class="button-link" [href]="(a.url + '?descargar=true') | mediaUrl">Descargar imagen</a>
                 </div>
               }
             </section>

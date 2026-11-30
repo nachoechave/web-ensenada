@@ -1,0 +1,45 @@
+services:
+  apache:
+    image: ensenada-api-apache:local
+    entrypoint: [sh, /source/tests/ApiSubdomain/setup.sh]
+    tmpfs: !override [/tmp]
+    volumes:
+      - api-home:/home/ensenada
+      - type: bind
+        source: ${ENSENADA_FINAL_ZIP}
+        target: /prepared-update.zip
+        read_only: true
+      - type: bind
+        source: ${ENSENADA_API_ZIP}
+        target: /api-update.zip
+        read_only: true
+      - ../../output/angular-api/browser:/angular-api:ro
+    depends_on:
+      api-fpm:
+        condition: service_started
+      wordpress-fpm:
+        condition: service_started
+  api-fpm:
+    image: ensenada-api-fpm:local
+    network_mode: service:mysql-auth
+    volumes: [api-home:/home/ensenada, mysql-socket:/run/mysqld]
+    tmpfs: [/tmp]
+    depends_on:
+      mysql-auth:
+        condition: service_healthy
+  wordpress-fpm:
+    image: php:8.2-fpm-bookworm
+    network_mode: service:mysql-auth
+    entrypoint: [sh, -c, "printf '[www]\\nlisten=127.0.0.1:9001\\n' > /usr/local/etc/php-fpm.d/zz-local.conf; exec php-fpm"]
+    volumes: [api-home:/home/ensenada]
+    tmpfs: [/tmp]
+    depends_on:
+      mysql-auth:
+        condition: service_healthy
+volumes:
+  api-home:
+    driver: local
+    driver_opts:
+      type: tmpfs
+      device: tmpfs
+      o: size=1536m

@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../../core/media-url.pipe';
 import { Component, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { NoticiasService } from '../../../services/noticias.service';
@@ -7,7 +8,7 @@ import { PublicacionHacienda } from '../../../models/hacienda.model';
 import { Noticia } from '../../../models/noticia.model';
 @Component({
   selector: 'app-admin-dashboard',
-  imports: [RouterLink],
+  imports: [MediaUrl, RouterLink],
   templateUrl: './admin-dashboard.html',
   styleUrl: './admin-dashboard.css',
 })

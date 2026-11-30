@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../../core/media-url.pipe';
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { DocumentoProveedor } from '../../../models/proveedor-documento.model';
@@ -5,7 +6,7 @@ import { ProveedoresService, errorProveedores } from '../../../services/proveedo
 
 @Component({
   selector: 'app-admin-proveedores',
-  imports: [FormsModule],
+  imports: [MediaUrl, FormsModule],
   templateUrl: './admin-proveedores.html',
   styleUrl: './admin-proveedores.css',
 })

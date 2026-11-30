@@ -15,8 +15,8 @@
       @if (noticiaPrincipal) {
         <div class="news-grid" aria-label="Noticias destacadas">
           <a class="news-card principal" [routerLink]="['/noticias', noticiaPrincipal.slug]" [attr.aria-label]="'Leer noticia: ' + noticiaPrincipal.titulo">
-            <div class="news-media" [style.--news-image]="'url(' + noticiaPrincipal.imagen + ')'">
-              <img class="news-image" [src]="noticiaPrincipal.imagen" [alt]="noticiaPrincipal.titulo" loading="lazy" />
+            <div class="news-media" [style.--news-image]="'url(' + (noticiaPrincipal.imagen | mediaUrl) + ')'">
+              <img class="news-image" [src]="(noticiaPrincipal.imagen) | mediaUrl" [alt]="noticiaPrincipal.titulo" loading="lazy" />
             </div>
             
             <div class="news-content">
@@ -30,8 +30,8 @@
 
           @for (noticia of noticiasSecundarias; track noticia.id) {
             <a class="news-card secundaria" [routerLink]="['/noticias', noticia.slug]" [attr.aria-label]="'Leer noticia: ' + noticia.titulo">
-              <div class="news-media" [style.--news-image]="'url(' + noticia.imagen + ')'">
-                <img class="news-image" [src]="noticia.imagen" [alt]="noticia.titulo" loading="lazy" />
+              <div class="news-media" [style.--news-image]="'url(' + (noticia.imagen | mediaUrl) + ')'">
+                <img class="news-image" [src]="(noticia.imagen) | mediaUrl" [alt]="noticia.titulo" loading="lazy" />
               </div>
               <div class="news-content">
                 <span class="news-category">{{ noticia.categoria }}</span>

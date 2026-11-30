@@ -1,3 +1,4 @@
+import { MediaUrl } from '../../core/media-url.pipe';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -8,7 +9,7 @@ import { PortalContentService } from '../../services/portal-content.service';
 
 @Component({
   selector: 'app-intendencia',
-  imports: [Navbar, Footer],
+  imports: [MediaUrl, Navbar, Footer],
   templateUrl: './intendencia.html',
   styleUrl: './intendencia.css',
 })

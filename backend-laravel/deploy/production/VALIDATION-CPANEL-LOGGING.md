@@ -25,7 +25,7 @@ Corrección limitada al instalador de la PR #86. No hay cambios en Angular, Spri
 | Recuperación exclusiva anterior | **28 comprobaciones**, aprobadas |
 | Regresiones anteriores | 132 HTTP, 18 Chromium, 22 imágenes, aceptación pública completa 120, Hacienda vacía 130 + 12 y restauración SQL/archivos/trigger; aprobadas |
 
-La regresión de Chromium detectó una carrera del propio test: al navegar cancelaba una consulta de refresco de Proveedores todavía pendiente. El test ahora espera que finalicen las consultas antes de abandonar la vista; sigue rechazando los fetch abortados y los errores reales. No se modificó Proveedores ni su contrato. Se repitió el circuito después de esta corrección.
+La regresión de Chromium detectó una carrera del propio test: al navegar cancelaba una consulta de refresco de Proveedores todavía pendiente. El test ahora espera que finalicen las consultas antes de abandonar la vista; sigue rechazando los fetch abortados de /api y los errores reales. Los streams del visor PDF público se registran por separado si se cancelan al abandonar la página, únicamente tras una respuesta PDF 200/206; no se utilizan como sustituto de las pruebas de descarga completa. No se modificó Proveedores ni su contrato. Se repitió el circuito después de esta corrección.
 
 Las pruebas de integración utilizaron **el quinto ZIP original intacto y el ZIP mínimo final**. Se verificaron los hashes del entorno, caché existente, vendor, estado/clave de transferencia, Apache principal y los tres archivos de configuración antes/después del parche: no cambiaron. La preparación posterior conserva el sufijo cPanel byte por byte y deja php.ini intacto. La reversión recupera ambos INI originales. No se suman comprobaciones HTTP como si fueran tests PHPUnit.
 

@@ -4,12 +4,24 @@ const fs = require('node:fs');
   const browser = await chromium.launch({args: ['--no-sandbox', '--no-proxy-server', '--host-resolver-rules=MAP www.ensenada.gov.ar 127.0.0.1, MAP api.ensenada.gov.ar 127.0.0.1']});
   const context = await browser.newContext({ignoreHTTPSErrors: true, viewport: {width:1366,height:900}});
   const page = await context.newPage(); const web='https://www.ensenada.gov.ar', api='https://api.ensenada.gov.ar';
-  // Let component refreshes finish before the test leaves a view; do not mask aborted API fetches.
-  const navigate=async url=>{await page.waitForLoadState('networkidle');return page.goto(url);};
-  const errors=[]; const failed=[]; const successfulImages=new Set(); let checks=0;
+  // Drain only application fetches: global networkidle also waits on browser PDF/blob downloads.
+  const pendingApi=new Set();
+  const track=r=>r.url().startsWith(api+'/api/')&&['fetch','xhr'].includes(r.resourceType());
+  page.on('request',r=>{if(track(r))pendingApi.add(r);});
+  page.on('requestfinished',r=>pendingApi.delete(r));
+  page.on('requestfailed',r=>pendingApi.delete(r));
+  const waitForApi=async()=>{
+    const deadline=Date.now()+30000;let quiet=0;
+    while(quiet<2){
+      if(Date.now()>deadline)throw Error('Consultas API pendientes: '+[...pendingApi].map(r=>r.url()).join(', '));
+      await new Promise(resolve=>setTimeout(resolve,50));quiet=pendingApi.size?0:quiet+1;
+    }
+  };
+  const navigate=async url=>{await waitForApi();return page.goto(url);};
+  const errors=[]; const failed=[]; const successfulImages=new Set(); const successfulPdfStreams=new Set(); let checks=0;
   page.on('pageerror', e=>errors.push(e.message));
   page.on('requestfailed', r=> {if(r.url().startsWith(api)) failed.push([r.url(),r.failure()?.errorText,r.resourceType()]);});
-  page.on('response', r=>{if(r.url().startsWith(api)){if(r.status()>=500)errors.push('API HTTP '+r.status()+' '+r.url());if(r.status()===200&&r.request().resourceType()==='image')successfulImages.add(r.url());}});
+  page.on('response', r=>{if(r.url().startsWith(api)){if([200,206].includes(r.status())&&r.url().startsWith(api+'/uploads/hacienda/')&&r.url().endsWith('.pdf')&&r.headers()['content-type']?.includes('application/pdf'))successfulPdfStreams.add(r.url());if(r.status()>=500)errors.push('API HTTP '+r.status()+' '+r.url());if(r.status()===200&&r.request().resourceType()==='image')successfulImages.add(r.url());}});
   page.on('dialog', d=>d.accept());
   const assert=(ok,label)=>{if(!ok)throw Error(label);checks++;};
   const response=(path,method,status)=>page.waitForResponse(r=>r.url()===api+path&&r.request().method()===method&&r.status()===status);
@@ -20,7 +32,7 @@ const fs = require('node:fs');
     await Promise.all([response('/api/auth/login','POST',200),page.getByRole('button',{name:'Ingresar',exact:true}).click()]);
     await page.waitForURL(web+'/admin');checks++;
   };
-  const logout=async()=>{await Promise.all([response('/api/auth/logout','POST',204),page.getByRole('button',{name:/Cerrar sesión/}).first().click()]);await page.waitForURL(web+'/admin/login');checks++;};
+  const logout=async()=>{await waitForApi();await Promise.all([response('/api/auth/logout','POST',204),page.getByRole('button',{name:/Cerrar sesión/}).first().click()]);await page.waitForURL(web+'/admin/login');checks++;};
   await login('prensa');
   const cookies=await context.cookies(api);
   assert(cookies.some(c=>c.name==='__Host-WEB_ENSENADA_SESSION'&&c.domain==='api.ensenada.gov.ar'&&c.path==='/'&&c.httpOnly&&c.secure&&c.sameSite==='Strict'),'Cookie API exclusiva');
@@ -102,8 +114,9 @@ const fs = require('node:fs');
   // Setting crossorigin or leaving an Angular view can cancel a duplicate image request.
   // Accept only image cancellations with a separately observed successful fetch of that URL.
   const cancelledDuplicates=failed.filter(([url,error,type])=>type==='image'&&error==='net::ERR_ABORTED'&&successfulImages.has(url));
-  const unresolved=failed.filter(row=>!cancelledDuplicates.includes(row));
+  const cancelledViewerStreams=failed.filter(([url,error])=>error==='net::ERR_ABORTED'&&successfulPdfStreams.has(url));
+  const unresolved=failed.filter(row=>!cancelledDuplicates.includes(row)&&!cancelledViewerStreams.includes(row));
   assert(errors.length===0,'Errores JS/API: '+errors.join('; '));assert(unresolved.length===0,'Solicitudes API fallidas: '+JSON.stringify(unresolved));
-  fs.writeFileSync('/results/browser-result.json',JSON.stringify({checks,errors,failed:unresolved,cancelledDuplicates,newsId:news.id,slug:news.slug,sizes},null,2));
+  fs.writeFileSync('/results/browser-result.json',JSON.stringify({checks,errors,failed:unresolved,cancelledDuplicates,cancelledViewerStreams,newsId:news.id,slug:news.slug,sizes},null,2));
   console.log('OK '+checks+' comprobaciones Chromium real entre orígenes HTTPS; formularios/CSRF/cookies/6 fotos/CMS/usuarios');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1);});
